@@ -65,8 +65,10 @@ export interface Usuario {
   id: string;
   nombre: string;
   username: string;
+  email: string;
   role: UserRole;
   activo: boolean;
+  uid?: string;
   ultimoAcceso?: string;
   creadoEn: string;
 }

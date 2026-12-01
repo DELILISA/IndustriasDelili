@@ -26,7 +26,7 @@ import {
   Loader2,
   FileText,
 } from 'lucide-react';
-import { generateInvoicePdfDocument, shareOrDownloadInvoicePdf, paginateInvoiceItems } from '../../utils/pdfGenerator';
+import { generateInvoicePdfDocument, shareOrDownloadInvoicePdf } from '../../utils/pdfGenerator';
 
 export const InvoiceEditorTab: React.FC = () => {
   const {

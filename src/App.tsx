@@ -7,6 +7,7 @@ import { Sidebar } from './components/Sidebar';
 import { MobileQuickNav } from './components/MobileQuickNav';
 import { ToastContainer } from './components/Toast';
 import { BackupModal } from './components/modals/BackupModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Tab Components
 import { DashboardTab } from './components/tabs/DashboardTab';
@@ -82,11 +83,13 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppProvider>
-        <AppContent />
-      </AppProvider>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <AppProvider>
+          <AppContent />
+        </AppProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 

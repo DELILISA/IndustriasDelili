@@ -1,0 +1,408 @@
+{
+  "entities": {
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Authorized staff account permitted to access the Industria Delili S.A. invoicing portal.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "facturador"]
+        },
+        "activo": {
+          "type": "boolean"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ultimoAcceso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nombre", "email", "role", "activo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Producto": {
+      "title": "Producto",
+      "description": "Product item in the Industria Delili S.A. catalog.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoria": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "producto": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "precio": {
+          "type": "number"
+        },
+        "minima": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "categoria", "producto", "precio", "minima", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Cliente": {
+      "title": "Cliente",
+      "description": "Commercial client registered for invoicing.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "ruc": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "correo": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "direccion": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "telefono": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nombre", "ruc", "correo", "direccion", "telefono", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Proveedor": {
+      "title": "Proveedor",
+      "description": "Supplier registered in the operational catalog.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "ruc": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "direccion": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "telefono": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "categoria": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nombre", "ruc", "direccion", "telefono", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Factura": {
+      "title": "Factura",
+      "description": "Official issued commercial invoice header.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numero": {
+          "type": "integer"
+        },
+        "fecha": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "fechaVencimiento": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "cliente": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "ruc": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "telefono": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "correo": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "direccion": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "total": {
+          "type": "number"
+        },
+        "emitida": {
+          "type": "string",
+          "enum": ["Sí", "No"]
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Pendiente", "Pagada", "Vencida"]
+        },
+        "fechaPago": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "taxRate": {
+          "type": "number"
+        },
+        "notas": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "itemsCount": {
+          "type": "integer"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "numero", "fecha", "cliente", "total", "emitida", "estado", "taxRate", "itemsCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FacturaItem": {
+      "title": "FacturaItem",
+      "description": "Line item belonging to an official invoice.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderIndex": {
+          "type": "integer"
+        },
+        "producto": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cant": {
+          "type": "number"
+        },
+        "pu": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "invoiceId", "orderIndex", "producto", "cant", "pu", "createdBy", "createdAt"]
+    },
+    "RegistroProduccion": {
+      "title": "RegistroProduccion",
+      "description": "Production order automatically generated from an invoice.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numero": {
+          "type": "integer"
+        },
+        "fecha": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "producto": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "categoria": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "cantidad": {
+          "type": "number"
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["Pendiente", "En Producción", "Completado"]
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "numero", "fecha", "producto", "cantidad", "estado", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/authorizedUsers/{userId}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Authorized billing operators and administrators managed by the system owner."
+    },
+    "/productos/{productId}": {
+      "schema": { "$ref": "#/entities/Producto" },
+      "description": "Product catalog and unit prices."
+    },
+    "/clientes/{clientId}": {
+      "schema": { "$ref": "#/entities/Cliente" },
+      "description": "Registered customers and RUC/contact information."
+    },
+    "/proveedores/{supplierId}": {
+      "schema": { "$ref": "#/entities/Proveedor" },
+      "description": "Registered suppliers and categories."
+    },
+    "/facturas/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Factura" },
+      "description": "Issued commercial invoices."
+    },
+    "/facturas/{invoiceId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/FacturaItem" },
+      "description": "Line items belonging to a commercial invoice."
+    },
+    "/produccion/{prodId}": {
+      "schema": { "$ref": "#/entities/RegistroProduccion" },
+      "description": "Production orders generated for issued invoices."
+    }
+  }
+}

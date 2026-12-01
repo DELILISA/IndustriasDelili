@@ -1,0 +1,382 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives & Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userEmailKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email.lower() == 'eabrego88@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())) &&
+        get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.activo == true &&
+        get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.role == 'admin'
+      );
+    }
+
+    function isAuthorizedStaff() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())) &&
+        get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.activo == true
+      );
+    }
+
+    // 3. Entity Validation Blueprints (No existing() or diff() inside helpers)
+    function isValidAuthorizedUser(data) {
+      return data.keys().hasAll(['id', 'nombre', 'email', 'role', 'activo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nombre', 'email', 'role', 'activo', 'uid', 'ultimoAcceso', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160 && data.email == data.email.lower()
+        && data.role in ['admin', 'facturador']
+        && data.activo is bool
+        && (!('uid' in data) || (data.uid is string && data.uid.size() <= 128))
+        && (!('ultimoAcceso' in data) || (data.ultimoAcceso is string && data.ultimoAcceso.size() <= 64))
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProducto(data) {
+      return data.keys().hasAll(['id', 'categoria', 'producto', 'precio', 'minima', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'categoria', 'producto', 'precio', 'minima', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.categoria is string && data.categoria.size() >= 1 && data.categoria.size() <= 100
+        && data.producto is string && data.producto.size() >= 1 && data.producto.size() <= 200
+        && data.precio is number && data.precio >= 0
+        && data.minima is string && data.minima.size() <= 40
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCliente(data) {
+      return data.keys().hasAll(['id', 'nombre', 'ruc', 'correo', 'direccion', 'telefono', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nombre', 'ruc', 'correo', 'direccion', 'telefono', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 180
+        && data.ruc is string && data.ruc.size() <= 80
+        && data.correo is string && data.correo.size() <= 160
+        && data.direccion is string && data.direccion.size() <= 300
+        && data.telefono is string && data.telefono.size() <= 60
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProveedor(data) {
+      return data.keys().hasAll(['id', 'nombre', 'ruc', 'direccion', 'telefono', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nombre', 'ruc', 'direccion', 'telefono', 'categoria', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 180
+        && data.ruc is string && data.ruc.size() <= 80
+        && data.direccion is string && data.direccion.size() <= 300
+        && data.telefono is string && data.telefono.size() <= 60
+        && (!('categoria' in data) || (data.categoria is string && data.categoria.size() <= 100))
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFactura(data) {
+      return data.keys().hasAll(['id', 'numero', 'fecha', 'cliente', 'total', 'emitida', 'estado', 'taxRate', 'itemsCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'numero', 'fecha', 'fechaVencimiento', 'cliente', 'ruc', 'telefono', 'correo', 'direccion', 'total', 'emitida', 'estado', 'fechaPago', 'taxRate', 'notas', 'itemsCount', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.numero is int && data.numero > 0
+        && data.fecha is string && data.fecha.size() >= 1 && data.fecha.size() <= 32
+        && (!('fechaVencimiento' in data) || (data.fechaVencimiento is string && data.fechaVencimiento.size() <= 32))
+        && data.cliente is string && data.cliente.size() >= 1 && data.cliente.size() <= 180
+        && (!('ruc' in data) || (data.ruc is string && data.ruc.size() <= 80))
+        && (!('telefono' in data) || (data.telefono is string && data.telefono.size() <= 60))
+        && (!('correo' in data) || (data.correo is string && data.correo.size() <= 160))
+        && (!('direccion' in data) || (data.direccion is string && data.direccion.size() <= 300))
+        && data.total is number && data.total >= 0
+        && data.emitida in ['Sí', 'No']
+        && data.estado in ['Pendiente', 'Pagada', 'Vencida']
+        && (!('fechaPago' in data) || (data.fechaPago is string && data.fechaPago.size() <= 32))
+        && data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 100
+        && (!('notas' in data) || (data.notas is string && data.notas.size() <= 1000))
+        && data.itemsCount is int && data.itemsCount >= 1
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFacturaItem(data) {
+      return data.keys().hasAll(['id', 'invoiceId', 'orderIndex', 'producto', 'cant', 'pu', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'invoiceId', 'orderIndex', 'producto', 'cant', 'pu', 'createdBy', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.invoiceId)
+        && data.orderIndex is int && data.orderIndex >= 0
+        && data.producto is string && data.producto.size() >= 1 && data.producto.size() <= 200
+        && data.cant is number && data.cant > 0
+        && data.pu is number && data.pu >= 0
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProduccion(data) {
+      return data.keys().hasAll(['id', 'numero', 'fecha', 'producto', 'cantidad', 'estado', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'numero', 'fecha', 'producto', 'categoria', 'cantidad', 'estado', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.numero is int && data.numero > 0
+        && data.fecha is string && data.fecha.size() >= 1 && data.fecha.size() <= 32
+        && data.producto is string && data.producto.size() >= 1 && data.producto.size() <= 200
+        && (!('categoria' in data) || (data.categoria is string && data.categoria.size() <= 100))
+        && data.cantidad is number && data.cantidad > 0
+        && data.estado in ['Pendiente', 'En Producción', 'Completado']
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Authorized Users Allowlist (PII Isolated)
+    match /authorizedUsers/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin() ||
+        (isVerified() && userId == userEmailKey() && (resource == null || existing().email == request.auth.token.email.lower()))
+      );
+      allow list: if isAdmin() && resource.data.email is string;
+
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAuthorizedUser(incoming())
+        && incoming().id == userId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidAuthorizedUser(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin edits staff permissions/active state (protecting primary admin from lockout)
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'role', 'activo', 'uid', 'ultimoAcceso', 'updatedAt'])
+            && (existing().email != 'eabrego88@gmail.com' || (incoming().activo == true && incoming().role == 'admin'))
+          ) ||
+          // Action 2: Authorized staff updates own last-login metadata
+          (
+            isVerified()
+            && userId == userEmailKey()
+            && existing().email == request.auth.token.email.lower()
+            && existing().activo == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'ultimoAcceso', 'updatedAt'])
+            && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+          )
+        );
+
+      allow delete: if isAdmin()
+        && isValidId(userId)
+        && existing().email != 'eabrego88@gmail.com';
+    }
+
+    // Products Catalog
+    match /productos/{productId} {
+      allow get: if isAuthorizedStaff() && isValidId(productId);
+      allow list: if isAuthorizedStaff() && resource.data.id is string;
+
+      allow create: if isAuthorizedStaff()
+        && isValidId(productId)
+        && isValidProducto(incoming())
+        && incoming().id == productId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedStaff()
+        && isValidId(productId)
+        && isValidProducto(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['categoria', 'producto', 'precio', 'minima', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAuthorizedStaff() && isValidId(productId);
+    }
+
+    // Clients Catalog
+    match /clientes/{clientId} {
+      allow get: if isAuthorizedStaff() && isValidId(clientId);
+      allow list: if isAuthorizedStaff() && resource.data.id is string;
+
+      allow create: if isAuthorizedStaff()
+        && isValidId(clientId)
+        && isValidCliente(incoming())
+        && incoming().id == clientId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedStaff()
+        && isValidId(clientId)
+        && isValidCliente(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'ruc', 'correo', 'direccion', 'telefono', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAuthorizedStaff() && isValidId(clientId);
+    }
+
+    // Suppliers Catalog
+    match /proveedores/{supplierId} {
+      allow get: if isAuthorizedStaff() && isValidId(supplierId);
+      allow list: if isAuthorizedStaff() && resource.data.id is string;
+
+      allow create: if isAuthorizedStaff()
+        && isValidId(supplierId)
+        && isValidProveedor(incoming())
+        && incoming().id == supplierId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedStaff()
+        && isValidId(supplierId)
+        && isValidProveedor(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'ruc', 'direccion', 'telefono', 'categoria', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAuthorizedStaff() && isValidId(supplierId);
+    }
+
+    // Commercial Invoices (Immutable Amounts & Client; Tracking Status Updates Only)
+    match /facturas/{invoiceId} {
+      allow get: if isAuthorizedStaff() && isValidId(invoiceId);
+      allow list: if isAuthorizedStaff() && resource.data.numero is int;
+
+      allow create: if isAuthorizedStaff()
+        && isValidId(invoiceId)
+        && isValidFactura(incoming())
+        && incoming().id == invoiceId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedStaff()
+        && isValidId(invoiceId)
+        && isValidFactura(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          // Action: Tracking status / emission update (Terminal state Pagada locked for non-admins)
+          (
+            (existing().estado != 'Pagada' || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['emitida', 'estado', 'fechaPago', 'updatedBy', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAuthorizedStaff() && isValidId(invoiceId);
+
+      // Subcollection: Invoice Line Items (Master Gate + Atomicity Guarantee)
+      match /items/{itemId} {
+        allow get: if isAuthorizedStaff()
+          && isValidId(invoiceId)
+          && isValidId(itemId)
+          && exists(/databases/$(database)/documents/facturas/$(invoiceId));
+        allow list: if isAuthorizedStaff() && resource.data.invoiceId == invoiceId;
+
+        allow create: if isAuthorizedStaff()
+          && isValidId(invoiceId)
+          && isValidId(itemId)
+          && isValidFacturaItem(incoming())
+          && incoming().id == itemId
+          && incoming().invoiceId == invoiceId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            exists(/databases/$(database)/documents/facturas/$(invoiceId)) ||
+            existsAfter(/databases/$(database)/documents/facturas/$(invoiceId))
+          );
+
+        allow update: if false;
+        allow delete: if isAuthorizedStaff() && isValidId(invoiceId) && isValidId(itemId);
+      }
+    }
+
+    // Production Orders
+    match /produccion/{prodId} {
+      allow get: if isAuthorizedStaff() && isValidId(prodId);
+      allow list: if isAuthorizedStaff() && resource.data.id is string;
+
+      allow create: if isAuthorizedStaff()
+        && isValidId(prodId)
+        && isValidProduccion(incoming())
+        && incoming().id == prodId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedStaff()
+        && isValidId(prodId)
+        && isValidProduccion(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (existing().estado != 'Completado' || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'updatedBy', 'updatedAt'])
+        );
+
+      allow delete: if isAuthorizedStaff() && isValidId(prodId);
+    }
+  }
+}
