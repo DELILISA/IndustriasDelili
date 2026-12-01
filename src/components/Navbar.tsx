@@ -109,13 +109,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               {syncStatus === 'synced' && (
                 <>
                   <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="hidden xs:inline">Sincronizado</span>
+                  <span className="hidden sm:inline">Sincronizado</span>
                 </>
               )}
               {syncStatus === 'syncing' && (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 text-amber-400 animate-spin shrink-0" />
-                  <span className="hidden xs:inline">Sincronizando...</span>
+                  <span className="hidden sm:inline">Sincronizando...</span>
                 </>
               )}
               {syncStatus === 'offline' && (

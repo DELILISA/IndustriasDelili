@@ -5,7 +5,6 @@ import {
   getDocs,
   onSnapshot,
   serverTimestamp,
-  Timestamp,
   updateDoc,
   setDoc,
   deleteDoc,
@@ -91,6 +90,26 @@ function stripEmptyOptional(obj: Record<string, any>): Record<string, any> {
   return result;
 }
 
+function normalizeEstadoFactura(raw: any): 'Pendiente' | 'Pagada' | 'Vencida' {
+  const lower = String(raw || '').trim().toLowerCase();
+  if (lower === 'pagada') return 'Pagada';
+  if (lower === 'vencida') return 'Vencida';
+  return 'Pendiente';
+}
+
+function normalizeEmitida(raw: any): 'Sí' | 'No' {
+  const lower = String(raw || '').trim().toLowerCase();
+  if (lower === 'no') return 'No';
+  return 'Sí';
+}
+
+function normalizeEstadoProduccion(raw: any): 'Pendiente' | 'En Producción' | 'Completado' {
+  const lower = String(raw || '').trim().toLowerCase();
+  if (lower === 'completado') return 'Completado';
+  if (lower.includes('producci')) return 'En Producción';
+  return 'Pendiente';
+}
+
 function buildFacturaHeaderDoc(f: Factura, uid: string, validItemsCount: number) {
   const numero = Math.trunc(Number(f.numero));
   const id = invoiceDocId(numero);
@@ -105,8 +124,8 @@ function buildFacturaHeaderDoc(f: Factura, uid: string, validItemsCount: number)
     correo: f.correo ? truncateStr(f.correo, 160) : undefined,
     direccion: f.direccion ? truncateStr(f.direccion, 300) : undefined,
     total: Math.max(0, Number(Number(f.total || 0).toFixed(2))),
-    emitida: f.emitida === 'No' ? 'No' : 'Sí',
-    estado: f.estado === 'Pagada' || f.estado === 'Vencida' ? f.estado : 'Pendiente',
+    emitida: normalizeEmitida(f.emitida),
+    estado: normalizeEstadoFactura(f.estado),
     fechaPago: f.fechaPago ? truncateStr(f.fechaPago, 32) : undefined,
     taxRate: Math.min(100, Math.max(0, Number(f.taxRate || 0))),
     notas: f.notas ? truncateStr(f.notas, 1000) : undefined,
@@ -140,7 +159,7 @@ function buildProduccionDoc(p: RegistroProduccion, uid: string) {
     producto: truncateStr(p.producto, 200) || 'Producto',
     categoria: p.categoria ? truncateStr(p.categoria, 100) : 'General',
     cantidad: Math.max(0.01, Number(p.cantidad || 1)),
-    estado: p.estado === 'En Producción' || p.estado === 'Completado' ? p.estado : 'Pendiente',
+    estado: normalizeEstadoProduccion(p.estado),
     createdBy: uid,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -149,7 +168,12 @@ function buildProduccionDoc(p: RegistroProduccion, uid: string) {
 
 type BatchAction = (batch: WriteBatch) => void;
 
-async function commitBatchedActions(actions: BatchAction[], chunkSize = 400, pathLabel = 'batch') {
+/**
+ * Firestore enforces a hard limit of 20 document lookups (get/exists/existsAfter)
+ * per writeBatch/transaction. Keeping each batch small (<= 8 simple docs or
+ * <= 3 invoice items with header) guarantees we never exceed 20 lookups.
+ */
+async function commitBatchedActions(actions: BatchAction[], chunkSize = 8, pathLabel = 'batch') {
   for (let i = 0; i < actions.length; i += chunkSize) {
     const chunk = actions.slice(i, i + chunkSize);
     const batch = writeBatch(db);
@@ -160,6 +184,51 @@ async function commitBatchedActions(actions: BatchAction[], chunkSize = 400, pat
       await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, pathLabel);
+    }
+  }
+}
+
+async function commitInvoicesSafely(invoicesList: Factura[], uid: string) {
+  for (const f of invoicesList) {
+    const numero = Math.trunc(Number(f.numero));
+    if (!Number.isFinite(numero) || numero <= 0) continue;
+
+    const validItems = (Array.isArray(f.items) ? f.items : []).filter(
+      (it) => it && typeof it.producto === 'string' && it.producto.trim().length > 0
+    );
+    if (validItems.length === 0) continue;
+
+    const invId = invoiceDocId(numero);
+    const headerPayload = buildFacturaHeaderDoc({ ...f, numero }, uid, validItems.length);
+
+    // First batch: header + up to 3 items (uses <= 11 rule lookups, well under 20)
+    const firstItems = validItems.slice(0, 3);
+    const firstBatch = writeBatch(db);
+    firstBatch.set(doc(db, 'facturas', invId), headerPayload);
+    firstItems.forEach((it, idx) => {
+      const itemPayload = buildFacturaItemDoc(it, invId, idx, uid);
+      firstBatch.set(doc(db, 'facturas', invId, 'items', itemPayload.id), itemPayload);
+    });
+    try {
+      await firstBatch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `facturas/${invId}`);
+    }
+
+    // Remaining items (if invoice has > 3 items): chunks of 4 items per batch
+    for (let offset = 3; offset < validItems.length; offset += 4) {
+      const itemChunk = validItems.slice(offset, offset + 4);
+      const itemBatch = writeBatch(db);
+      itemChunk.forEach((it, relIdx) => {
+        const idx = offset + relIdx;
+        const itemPayload = buildFacturaItemDoc(it, invId, idx, uid);
+        itemBatch.set(doc(db, 'facturas', invId, 'items', itemPayload.id), itemPayload);
+      });
+      try {
+        await itemBatch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `facturas/${invId}/items`);
+      }
     }
   }
 }
@@ -179,6 +248,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isReadOnlyInvoice, setIsReadOnlyInvoice] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncState>('syncing');
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+
+  if (fatalError) {
+    throw fatalError;
+  }
 
   // Caches for invoice line items & initial seed tracking
   const invoiceItemsCacheRef = useRef<Map<string, FacturaItem[]>>(new Map());
@@ -196,6 +270,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     produccion: null,
   });
   const seedAttemptedRef = useRef(false);
+  const seedInProgressRef = useRef(false);
 
   const addToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
     const id = Date.now().toString() + Math.random().toString(36).substring(2, 5);
@@ -209,90 +284,110 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const surfaceFirestoreFailure = useCallback(
+    (err: unknown, op: OperationType, path: string, friendlyMessage: string) => {
+      setSyncStatus('offline');
+      const msg = err instanceof Error ? err.message : String(err);
+      const isPermDenied = msg.includes('PERMISSION_DENIED') || msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions');
+      if (isPermDenied) {
+        try {
+          handleFirestoreError(err, op, path);
+        } catch (wrappedErr: any) {
+          setFatalError(wrappedErr instanceof Error ? wrappedErr : new Error(String(wrappedErr)));
+        }
+      } else {
+        console.error(`Firestore error (${op} ${path}):`, err);
+        addToast(friendlyMessage, 'error');
+      }
+    },
+    [addToast]
+  );
+
   // Seed initial Delili S.A. data when Firestore is completely empty
   const seedInitialData = useCallback(async () => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
 
+    seedInProgressRef.current = true;
     setSyncStatus('syncing');
 
-    const actions: BatchAction[] = [];
+    try {
+      const simpleActions: BatchAction[] = [];
 
-    for (const p of initialProductos) {
-      const id = sanitizeDocId(p.id);
-      actions.push((batch) =>
-        batch.set(doc(db, 'productos', id), {
-          id,
-          categoria: truncateStr(p.categoria, 100),
-          producto: truncateStr(p.producto, 200),
-          precio: Math.max(0, Number(Number(p.precio || 0).toFixed(2))),
-          minima: truncateStr(p.minima, 40),
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
-      );
-    }
-
-    for (const c of initialClientes) {
-      const id = sanitizeDocId(c.id);
-      actions.push((batch) =>
-        batch.set(doc(db, 'clientes', id), {
-          id,
-          nombre: truncateStr(c.nombre, 180),
-          ruc: truncateStr(c.ruc, 80),
-          correo: truncateStr(c.correo, 160),
-          direccion: truncateStr(c.direccion, 300),
-          telefono: truncateStr(c.telefono, 60),
-          createdBy: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
-      );
-    }
-
-    for (const s of initialProveedores) {
-      const id = sanitizeDocId(s.id);
-      actions.push((batch) =>
-        batch.set(
-          doc(db, 'proveedores', id),
-          stripEmptyOptional({
+      for (const p of initialProductos) {
+        const id = sanitizeDocId(p.id);
+        simpleActions.push((batch) =>
+          batch.set(doc(db, 'productos', id), {
             id,
-            nombre: truncateStr(s.nombre, 180),
-            ruc: truncateStr(s.ruc, 80),
-            direccion: truncateStr(s.direccion, 300),
-            telefono: truncateStr(s.telefono, 60),
-            categoria: s.categoria ? truncateStr(s.categoria, 100) : undefined,
+            categoria: truncateStr(p.categoria, 100),
+            producto: truncateStr(p.producto, 200),
+            precio: Math.max(0, Number(Number(p.precio || 0).toFixed(2))),
+            minima: truncateStr(p.minima, 40),
             createdBy: uid,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           })
-        )
+        );
+      }
+
+      for (const c of initialClientes) {
+        const id = sanitizeDocId(c.id);
+        simpleActions.push((batch) =>
+          batch.set(doc(db, 'clientes', id), {
+            id,
+            nombre: truncateStr(c.nombre, 180),
+            ruc: truncateStr(c.ruc, 80),
+            correo: truncateStr(c.correo, 160),
+            direccion: truncateStr(c.direccion, 300),
+            telefono: truncateStr(c.telefono, 60),
+            createdBy: uid,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+
+      for (const s of initialProveedores) {
+        const id = sanitizeDocId(s.id);
+        simpleActions.push((batch) =>
+          batch.set(
+            doc(db, 'proveedores', id),
+            stripEmptyOptional({
+              id,
+              nombre: truncateStr(s.nombre, 180),
+              ruc: truncateStr(s.ruc, 80),
+              direccion: truncateStr(s.direccion, 300),
+              telefono: truncateStr(s.telefono, 60),
+              categoria: s.categoria ? truncateStr(s.categoria, 100) : undefined,
+              createdBy: uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          )
+        );
+      }
+
+      for (const pr of initialProduccion) {
+        const id = sanitizeDocId(pr.id);
+        simpleActions.push((batch) => batch.set(doc(db, 'produccion', id), buildProduccionDoc(pr, uid)));
+      }
+
+      await commitBatchedActions(simpleActions, 8, 'initialSeed');
+      await commitInvoicesSafely(initialFacturas, uid);
+
+      setSyncStatus('synced');
+      setLastSyncTime(new Date());
+    } catch (err) {
+      surfaceFirestoreFailure(
+        err,
+        OperationType.WRITE,
+        'initialSeed',
+        'No se pudieron inicializar los datos en la nube. Verifique su conexión.'
       );
+    } finally {
+      seedInProgressRef.current = false;
     }
-
-    // Keep invoice header and its items in the same batch chunk for existsAfter atomicity
-    for (const f of initialFacturas) {
-      const invId = invoiceDocId(f.numero);
-      const validItems = f.items.filter((it) => it.producto.trim());
-      actions.push((batch) => {
-        batch.set(doc(db, 'facturas', invId), buildFacturaHeaderDoc(f, uid, validItems.length));
-        validItems.forEach((it, idx) => {
-          const itemPayload = buildFacturaItemDoc(it, invId, idx, uid);
-          batch.set(doc(db, 'facturas', invId, 'items', itemPayload.id), itemPayload);
-        });
-      });
-    }
-
-    for (const pr of initialProduccion) {
-      const id = sanitizeDocId(pr.id);
-      actions.push((batch) => batch.set(doc(db, 'produccion', id), buildProduccionDoc(pr, uid)));
-    }
-
-    await commitBatchedActions(actions, 350, 'initialSeed');
-    setSyncStatus('synced');
-    setLastSyncTime(new Date());
-  }, []);
+  }, [surfaceFirestoreFailure]);
 
   const maybeAutoSeed = useCallback(() => {
     if (seedAttemptedRef.current) return;
@@ -305,9 +400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       counts.produccion === 0
     ) {
       seedAttemptedRef.current = true;
-      seedInitialData().catch((err) => {
-        console.error('Error seeding initial Firestore data:', err);
-      });
+      seedInitialData();
     }
   }, [seedInitialData]);
 
@@ -328,11 +421,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         produccion: null,
       };
       seedAttemptedRef.current = false;
+      seedInProgressRef.current = false;
       return;
     }
 
     let isActive = true;
     setSyncStatus('syncing');
+
+    const markSyncedIfReady = () => {
+      if (!isActive || seedInProgressRef.current) return;
+      const c = snapshotCountsRef.current;
+      if (
+        c.productos !== null &&
+        c.clientes !== null &&
+        c.proveedores !== null &&
+        c.facturas !== null &&
+        c.produccion !== null
+      ) {
+        setSyncStatus('synced');
+        setLastSyncTime(new Date());
+      }
+    };
 
     const unsubProductos = onSnapshot(
       collection(db, 'productos'),
@@ -352,11 +461,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })
           .sort((a, b) => a.categoria.localeCompare(b.categoria) || a.producto.localeCompare(b.producto));
         setProductos(list);
-        setSyncStatus('synced');
-        setLastSyncTime(new Date());
         maybeAutoSeed();
+        markSyncedIfReady();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'productos')
+      (err) => surfaceFirestoreFailure(err, OperationType.LIST, 'productos', 'Error al sincronizar productos.')
     );
 
     const unsubClientes = onSnapshot(
@@ -378,11 +486,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })
           .sort((a, b) => a.nombre.localeCompare(b.nombre));
         setClientes(list);
-        setSyncStatus('synced');
-        setLastSyncTime(new Date());
         maybeAutoSeed();
+        markSyncedIfReady();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'clientes')
+      (err) => surfaceFirestoreFailure(err, OperationType.LIST, 'clientes', 'Error al sincronizar clientes.')
     );
 
     const unsubProveedores = onSnapshot(
@@ -404,11 +511,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })
           .sort((a, b) => a.nombre.localeCompare(b.nombre));
         setProveedores(list);
-        setSyncStatus('synced');
-        setLastSyncTime(new Date());
         maybeAutoSeed();
+        markSyncedIfReady();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'proveedores')
+      (err) => surfaceFirestoreFailure(err, OperationType.LIST, 'proveedores', 'Error al sincronizar proveedores.')
     );
 
     const unsubProduccion = onSnapshot(
@@ -431,11 +537,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })
           .sort((a, b) => b.numero - a.numero || a.producto.localeCompare(b.producto));
         setProduccion(list);
-        setSyncStatus('synced');
-        setLastSyncTime(new Date());
         maybeAutoSeed();
+        markSyncedIfReady();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'produccion')
+      (err) => surfaceFirestoreFailure(err, OperationType.LIST, 'produccion', 'Error al sincronizar producción.')
     );
 
     const unsubFacturas = onSnapshot(
@@ -456,10 +561,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
 
         if (missingItemLoads.length > 0) {
-          await Promise.all(
-            missingItemLoads.map(async ({ docId }) => {
-              const itemsPath = `facturas/${docId}/items`;
-              try {
+          try {
+            await Promise.all(
+              missingItemLoads.map(async ({ docId }) => {
                 const itemsSnap = await getDocs(collection(db, 'facturas', docId, 'items'));
                 const loadedItems: FacturaItem[] = itemsSnap.docs
                   .map((itDoc) => {
@@ -475,11 +579,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   .sort((a, b) => a._orderIndex - b._orderIndex)
                   .map(({ _orderIndex, ...rest }) => rest);
                 invoiceItemsCacheRef.current.set(docId, loadedItems);
-              } catch (err) {
-                handleFirestoreError(err, OperationType.LIST, itemsPath);
-              }
-            })
-          );
+              })
+            );
+          } catch (err) {
+            surfaceFirestoreFailure(
+              err,
+              OperationType.LIST,
+              'facturas/items',
+              'Error al cargar detalles de facturas.'
+            );
+            return;
+          }
         }
 
         if (!isActive) return;
@@ -513,11 +623,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .sort((a, b) => b.numero - a.numero);
 
         setFacturas(list);
-        setSyncStatus('synced');
-        setLastSyncTime(new Date());
         maybeAutoSeed();
+        markSyncedIfReady();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'facturas')
+      (err) => surfaceFirestoreFailure(err, OperationType.LIST, 'facturas', 'Error al sincronizar facturas.')
     );
 
     return () => {
@@ -528,7 +637,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubProduccion();
       unsubFacturas();
     };
-  }, [authReady, isAuthenticated, maybeAutoSeed]);
+  }, [authReady, isAuthenticated, maybeAutoSeed, surfaceFirestoreFailure]);
 
   const triggerManualSync = useCallback(async () => {
     if (!auth.currentUser) return;
@@ -558,10 +667,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLastSyncTime(new Date());
       addToast('Datos sincronizados en tiempo real con la nube.', 'success');
     } catch (err) {
-      setSyncStatus('offline');
-      handleFirestoreError(err, OperationType.LIST, 'facturas');
+      surfaceFirestoreFailure(err, OperationType.LIST, 'facturas', 'No se pudo sincronizar con la nube.');
     }
-  }, [addToast]);
+  }, [addToast, surfaceFirestoreFailure]);
 
   const openInvoiceEditor = (numero?: number, readOnly = false) => {
     if (numero !== undefined) {
@@ -608,28 +716,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     setSyncStatus('syncing');
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'facturas', invId), buildFacturaHeaderDoc({ ...factura, numero }, uid, validItems.length));
-
-    validItems.forEach((item, idx) => {
-      const itemPayload = buildFacturaItemDoc(item, invId, idx, uid);
-      batch.set(doc(db, 'facturas', invId, 'items', itemPayload.id), itemPayload);
-    });
-
-    newProductionRecords.forEach((rec) => {
-      batch.set(doc(db, 'produccion', rec.id), buildProduccionDoc(rec, uid));
-    });
-
-    batch
-      .commit()
-      .then(() => {
+    (async () => {
+      try {
+        await commitInvoicesSafely([{ ...factura, numero, items: validItems }], uid);
+        const prodActions: BatchAction[] = newProductionRecords.map((rec) => (b) =>
+          b.set(doc(db, 'produccion', rec.id), buildProduccionDoc(rec, uid))
+        );
+        await commitBatchedActions(prodActions, 8, `produccion/${numero}`);
         setSyncStatus('synced');
         setLastSyncTime(new Date());
-      })
-      .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.WRITE, `facturas/${invId}`);
-      });
+      } catch (err) {
+        surfaceFirestoreFailure(
+          err,
+          OperationType.WRITE,
+          `facturas/${invId}`,
+          `Error al guardar la factura N° ${numero} en la nube.`
+        );
+      }
+    })();
 
     addToast(`Factura N° ${numero} guardada y sincronizada en la nube.`, 'success');
     return true;
@@ -641,29 +745,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setSyncStatus('syncing');
     (async () => {
-      const itemsPath = `facturas/${invId}/items`;
-      let itemsSnap;
       try {
-        itemsSnap = await getDocs(collection(db, 'facturas', invId, 'items'));
+        const itemsSnap = await getDocs(collection(db, 'facturas', invId, 'items'));
+        const actions: BatchAction[] = [];
+        itemsSnap.docs.forEach((itDoc) => {
+          actions.push((b) => b.delete(doc(db, 'facturas', invId, 'items', itDoc.id)));
+        });
+        actions.push((b) => b.delete(doc(db, 'facturas', invId)));
+        relatedProd.forEach((pr) => {
+          actions.push((b) => b.delete(doc(db, 'produccion', pr.id)));
+        });
+
+        await commitBatchedActions(actions, 8, `facturas/${invId}`);
+        invoiceItemsCacheRef.current.delete(invId);
+        setSyncStatus('synced');
+        setLastSyncTime(new Date());
+        addToast(`Factura N° ${numero} eliminada y sincronizada en todos los equipos.`, 'info');
       } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, itemsPath);
-        return;
+        surfaceFirestoreFailure(
+          err,
+          OperationType.DELETE,
+          `facturas/${invId}`,
+          `No se pudo eliminar la factura N° ${numero}.`
+        );
       }
-
-      const actions: BatchAction[] = [];
-      itemsSnap.docs.forEach((itDoc) => {
-        actions.push((b) => b.delete(doc(db, 'facturas', invId, 'items', itDoc.id)));
-      });
-      actions.push((b) => b.delete(doc(db, 'facturas', invId)));
-      relatedProd.forEach((pr) => {
-        actions.push((b) => b.delete(doc(db, 'produccion', pr.id)));
-      });
-
-      await commitBatchedActions(actions, 400, `facturas/${invId}`);
-      invoiceItemsCacheRef.current.delete(invId);
-      setSyncStatus('synced');
-      setLastSyncTime(new Date());
-      addToast(`Factura N° ${numero} eliminada y sincronizada en todos los equipos.`, 'info');
     })();
   };
 
@@ -701,8 +806,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Factura N° ${numero}: estado actualizado en la nube.`, 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.UPDATE, `facturas/${invId}`);
+        surfaceFirestoreFailure(
+          err,
+          OperationType.UPDATE,
+          `facturas/${invId}`,
+          `No se pudo actualizar la factura N° ${numero}.`
+        );
       });
   };
 
@@ -729,8 +838,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Producto "${productoData.producto}" agregado y sincronizado.`, 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.CREATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.CREATE, docPath, 'No se pudo guardar el producto.');
       });
   };
 
@@ -755,8 +863,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast('Producto actualizado en todos los dispositivos.', 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.UPDATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.UPDATE, docPath, 'No se pudo actualizar el producto.');
       });
   };
 
@@ -771,8 +878,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Producto "${p?.producto || id}" eliminado.`, 'info');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.DELETE, docPath);
+        surfaceFirestoreFailure(err, OperationType.DELETE, docPath, 'No se pudo eliminar el producto.');
       });
   };
 
@@ -800,8 +906,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Cliente "${clienteData.nombre}" registrado y sincronizado.`, 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.CREATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.CREATE, docPath, 'No se pudo guardar el cliente.');
       });
   };
 
@@ -827,8 +932,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast('Cliente actualizado en todos los dispositivos.', 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.UPDATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.UPDATE, docPath, 'No se pudo actualizar el cliente.');
       });
   };
 
@@ -843,8 +947,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Cliente "${c?.nombre || id}" eliminado.`, 'info');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.DELETE, docPath);
+        surfaceFirestoreFailure(err, OperationType.DELETE, docPath, 'No se pudo eliminar el cliente.');
       });
   };
 
@@ -875,8 +978,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Proveedor "${proveedorData.nombre}" guardado y sincronizado.`, 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.CREATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.CREATE, docPath, 'No se pudo guardar el proveedor.');
       });
   };
 
@@ -902,8 +1004,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast('Proveedor actualizado.', 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.UPDATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.UPDATE, docPath, 'No se pudo actualizar el proveedor.');
       });
   };
 
@@ -918,8 +1019,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Proveedor "${s?.nombre || id}" eliminado.`, 'info');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.DELETE, docPath);
+        surfaceFirestoreFailure(err, OperationType.DELETE, docPath, 'No se pudo eliminar el proveedor.');
       });
   };
 
@@ -947,8 +1047,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast(`Producción: estado cambiado a ${status}`, 'success');
       })
       .catch((err) => {
-        setSyncStatus('offline');
-        handleFirestoreError(err, OperationType.UPDATE, docPath);
+        surfaceFirestoreFailure(err, OperationType.UPDATE, docPath, 'No se pudo actualizar la orden de producción.');
       });
   };
 
@@ -957,31 +1056,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const deleteActions: BatchAction[] = [];
 
     for (const colName of ['productos', 'clientes', 'proveedores', 'produccion'] as const) {
-      try {
-        const snap = await getDocs(collection(db, colName));
-        snap.docs.forEach((d) => {
-          deleteActions.push((b) => b.delete(doc(db, colName, d.id)));
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, colName);
-      }
+      const snap = await getDocs(collection(db, colName));
+      snap.docs.forEach((d) => {
+        deleteActions.push((b) => b.delete(doc(db, colName, d.id)));
+      });
     }
 
-    try {
-      const factSnap = await getDocs(collection(db, 'facturas'));
-      for (const fDoc of factSnap.docs) {
-        const itemsSnap = await getDocs(collection(db, 'facturas', fDoc.id, 'items'));
-        itemsSnap.docs.forEach((itDoc) => {
-          deleteActions.push((b) => b.delete(doc(db, 'facturas', fDoc.id, 'items', itDoc.id)));
-        });
-        deleteActions.push((b) => b.delete(doc(db, 'facturas', fDoc.id)));
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, 'facturas');
+    const factSnap = await getDocs(collection(db, 'facturas'));
+    for (const fDoc of factSnap.docs) {
+      const itemsSnap = await getDocs(collection(db, 'facturas', fDoc.id, 'items'));
+      itemsSnap.docs.forEach((itDoc) => {
+        deleteActions.push((b) => b.delete(doc(db, 'facturas', fDoc.id, 'items', itDoc.id)));
+      });
+      deleteActions.push((b) => b.delete(doc(db, 'facturas', fDoc.id)));
     }
 
     if (deleteActions.length > 0) {
-      await commitBatchedActions(deleteActions, 400, 'clearAll');
+      await commitBatchedActions(deleteActions, 8, 'clearAll');
     }
     invoiceItemsCacheRef.current.clear();
   };
@@ -1026,96 +1117,119 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
 
+      seedInProgressRef.current = true;
       setSyncStatus('syncing');
+
       (async () => {
-        await clearCollectionAndSubitems();
-        const actions: BatchAction[] = [];
+        try {
+          await clearCollectionAndSubitems();
+          const simpleActions: BatchAction[] = [];
 
-        if (Array.isArray(parsed.productos)) {
-          parsed.productos.forEach((p: Producto, idx: number) => {
-            const id = sanitizeDocId(p.id || `prod_imp_${idx}`);
-            actions.push((batch) =>
-              batch.set(doc(db, 'productos', id), {
-                id,
-                categoria: truncateStr(p.categoria || 'General', 100) || 'General',
-                producto: truncateStr(p.producto, 200) || 'Producto',
-                precio: Math.max(0, Number(Number(p.precio || 0).toFixed(2))),
-                minima: truncateStr(p.minima || '1', 40),
-                createdBy: uid,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            );
-          });
-        }
-
-        if (Array.isArray(parsed.clientes)) {
-          parsed.clientes.forEach((c: Cliente, idx: number) => {
-            const id = sanitizeDocId(c.id || `cli_imp_${idx}`);
-            actions.push((batch) =>
-              batch.set(doc(db, 'clientes', id), {
-                id,
-                nombre: truncateStr(c.nombre, 180) || 'Cliente',
-                ruc: truncateStr(c.ruc, 80),
-                correo: truncateStr(c.correo, 160),
-                direccion: truncateStr(c.direccion, 300),
-                telefono: truncateStr(c.telefono, 60),
-                createdBy: uid,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-            );
-          });
-        }
-
-        if (Array.isArray(parsed.proveedores)) {
-          parsed.proveedores.forEach((s: Proveedor, idx: number) => {
-            const id = sanitizeDocId(s.id || `prov_imp_${idx}`);
-            actions.push((batch) =>
-              batch.set(
-                doc(db, 'proveedores', id),
-                stripEmptyOptional({
+          if (Array.isArray(parsed.productos)) {
+            const seenProd = new Set<string>();
+            parsed.productos.forEach((p: Producto, idx: number) => {
+              const id = sanitizeDocId(p?.id || `prod_imp_${idx}`);
+              if (seenProd.has(id)) return;
+              seenProd.add(id);
+              simpleActions.push((batch) =>
+                batch.set(doc(db, 'productos', id), {
                   id,
-                  nombre: truncateStr(s.nombre, 180) || 'Proveedor',
-                  ruc: truncateStr(s.ruc, 80),
-                  direccion: truncateStr(s.direccion, 300),
-                  telefono: truncateStr(s.telefono, 60),
-                  categoria: s.categoria ? truncateStr(s.categoria, 100) : undefined,
+                  categoria: truncateStr(p?.categoria || 'General', 100) || 'General',
+                  producto: truncateStr(p?.producto, 200) || 'Producto',
+                  precio: Math.max(0, Number(Number(p?.precio || 0).toFixed(2))),
+                  minima: truncateStr(p?.minima || '1', 40),
                   createdBy: uid,
                   createdAt: serverTimestamp(),
                   updatedAt: serverTimestamp(),
                 })
-              )
-            );
-          });
-        }
-
-        if (Array.isArray(parsed.facturas)) {
-          parsed.facturas.forEach((f: Factura) => {
-            const validItems = Array.isArray(f.items) ? f.items.filter((i) => i.producto?.trim()) : [];
-            if (validItems.length === 0) return;
-            const invId = invoiceDocId(f.numero);
-            actions.push((batch) => {
-              batch.set(doc(db, 'facturas', invId), buildFacturaHeaderDoc(f, uid, validItems.length));
-              validItems.forEach((it, idx) => {
-                const itemPayload = buildFacturaItemDoc(it, invId, idx, uid);
-                batch.set(doc(db, 'facturas', invId, 'items', itemPayload.id), itemPayload);
-              });
+              );
             });
-          });
-        }
+          }
 
-        if (Array.isArray(parsed.produccion)) {
-          parsed.produccion.forEach((pr: RegistroProduccion, idx: number) => {
-            const id = sanitizeDocId(pr.id || `prodrec_imp_${idx}`);
-            actions.push((batch) => batch.set(doc(db, 'produccion', id), buildProduccionDoc({ ...pr, id }, uid)));
-          });
-        }
+          if (Array.isArray(parsed.clientes)) {
+            const seenCli = new Set<string>();
+            parsed.clientes.forEach((c: Cliente, idx: number) => {
+              const id = sanitizeDocId(c?.id || `cli_imp_${idx}`);
+              if (seenCli.has(id)) return;
+              seenCli.add(id);
+              simpleActions.push((batch) =>
+                batch.set(doc(db, 'clientes', id), {
+                  id,
+                  nombre: truncateStr(c?.nombre, 180) || 'Cliente',
+                  ruc: truncateStr(c?.ruc, 80),
+                  correo: truncateStr(c?.correo, 160),
+                  direccion: truncateStr(c?.direccion, 300),
+                  telefono: truncateStr(c?.telefono, 60),
+                  createdBy: uid,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                })
+              );
+            });
+          }
 
-        await commitBatchedActions(actions, 350, 'importBackup');
-        setSyncStatus('synced');
-        setLastSyncTime(new Date());
-        addToast('Datos importados y sincronizados en la nube.', 'success');
+          if (Array.isArray(parsed.proveedores)) {
+            const seenProv = new Set<string>();
+            parsed.proveedores.forEach((s: Proveedor, idx: number) => {
+              const id = sanitizeDocId(s?.id || `prov_imp_${idx}`);
+              if (seenProv.has(id)) return;
+              seenProv.add(id);
+              simpleActions.push((batch) =>
+                batch.set(
+                  doc(db, 'proveedores', id),
+                  stripEmptyOptional({
+                    id,
+                    nombre: truncateStr(s?.nombre, 180) || 'Proveedor',
+                    ruc: truncateStr(s?.ruc, 80),
+                    direccion: truncateStr(s?.direccion, 300),
+                    telefono: truncateStr(s?.telefono, 60),
+                    categoria: s?.categoria ? truncateStr(s.categoria, 100) : undefined,
+                    createdBy: uid,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  })
+                )
+              );
+            });
+          }
+
+          if (Array.isArray(parsed.produccion)) {
+            const seenProdRec = new Set<string>();
+            parsed.produccion.forEach((pr: RegistroProduccion, idx: number) => {
+              const numero = Math.trunc(Number(pr?.numero || 0));
+              if (!Number.isFinite(numero) || numero <= 0) return;
+              const id = sanitizeDocId(pr?.id || `prodrec_imp_${idx}`);
+              if (seenProdRec.has(id)) return;
+              seenProdRec.add(id);
+              simpleActions.push((batch) => batch.set(doc(db, 'produccion', id), buildProduccionDoc({ ...pr, id, numero }, uid)));
+            });
+          }
+
+          await commitBatchedActions(simpleActions, 8, 'importBackup');
+
+          if (Array.isArray(parsed.facturas)) {
+            const dedupInvoices = new Map<number, Factura>();
+            for (const f of parsed.facturas as Factura[]) {
+              const num = Math.trunc(Number(f?.numero || 0));
+              if (!Number.isFinite(num) || num <= 0 || dedupInvoices.has(num)) continue;
+              dedupInvoices.set(num, f);
+            }
+            await commitInvoicesSafely(Array.from(dedupInvoices.values()), uid);
+          }
+
+          setSyncStatus('synced');
+          setLastSyncTime(new Date());
+          addToast('Datos importados y sincronizados en la nube.', 'success');
+        } catch (err) {
+          surfaceFirestoreFailure(
+            err,
+            OperationType.WRITE,
+            'importBackup',
+            'Ocurrió un error al importar el respaldo a la nube.'
+          );
+        } finally {
+          seedInProgressRef.current = false;
+        }
       })();
 
       return true;
@@ -1126,11 +1240,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetAllData = () => {
+    seedInProgressRef.current = true;
     setSyncStatus('syncing');
     (async () => {
-      await clearCollectionAndSubitems();
-      await seedInitialData();
-      addToast('Sistema restaurado a valores de fábrica en la nube.', 'info');
+      try {
+        await clearCollectionAndSubitems();
+        await seedInitialData();
+        addToast('Sistema restaurado a valores de fábrica en la nube.', 'info');
+      } catch (err) {
+        surfaceFirestoreFailure(
+          err,
+          OperationType.WRITE,
+          'resetAllData',
+          'No se pudo reiniciar la base de datos.'
+        );
+      } finally {
+        seedInProgressRef.current = false;
+      }
     })();
   };
 

@@ -18,6 +18,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, onClose }) => 
     proveedores,
     produccion,
     triggerManualSync,
+    syncStatus,
   } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -51,7 +52,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, onClose }) => 
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">Gestión de Datos y Copias</h3>
-              <p className="text-xs text-slate-500">Respaldo local seguro & exportación JSON</p>
+              <p className="text-xs text-slate-500">Respaldo en la nube & exportación JSON</p>
             </div>
           </div>
           <button
@@ -167,17 +168,31 @@ export const BackupModal: React.FC<BackupModalProps> = ({ isOpen, onClose }) => 
 
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pt-2 border-t border-slate-100 gap-2 text-xs text-slate-500">
           <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1.5 text-emerald-700 font-semibold">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Sincronización
-            </span>
+            {syncStatus === 'synced' && (
+              <span className="flex items-center gap-1.5 text-emerald-700 font-semibold">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                Sincronizado en la nube
+              </span>
+            )}
+            {syncStatus === 'syncing' && (
+              <span className="flex items-center gap-1.5 text-amber-700 font-semibold">
+                <RefreshCw className="w-4 h-4 text-amber-600 animate-spin" />
+                Sincronizando...
+              </span>
+            )}
+            {syncStatus === 'offline' && (
+              <span className="flex items-center gap-1.5 text-rose-700 font-semibold">
+                <AlertCircle className="w-4 h-4 text-rose-600" />
+                Error de sincronización
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <button
               onClick={() => triggerManualSync()}
               className="px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors flex items-center gap-1"
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className={`w-3 h-3 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
               <span>Forzar Sincronización</span>
             </button>
             <button
