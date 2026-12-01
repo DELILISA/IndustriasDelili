@@ -188,7 +188,9 @@ async function commitBatchedActions(actions: BatchAction[], chunkSize = 8, pathL
   }
 }
 
-async function commitInvoicesSafely(invoicesList: Factura[], uid: string) {
+async function commitInvoicesSafely(invoicesList: Factura[], uid: string): Promise<Map<string, FacturaItem[]>> {
+  const committedItemsMap = new Map<string, FacturaItem[]>();
+
   for (const f of invoicesList) {
     const numero = Math.trunc(Number(f.numero));
     if (!Number.isFinite(numero) || numero <= 0) continue;
@@ -200,6 +202,15 @@ async function commitInvoicesSafely(invoicesList: Factura[], uid: string) {
 
     const invId = invoiceDocId(numero);
     const headerPayload = buildFacturaHeaderDoc({ ...f, numero }, uid, validItems.length);
+    const normalizedItems: FacturaItem[] = validItems.map((it, idx) => {
+      const itemPayload = buildFacturaItemDoc(it, invId, idx, uid);
+      return {
+        id: itemPayload.id,
+        producto: itemPayload.producto,
+        cant: itemPayload.cant,
+        pu: itemPayload.pu,
+      };
+    });
 
     // First batch: header + up to 3 items (uses <= 11 rule lookups, well under 20)
     const firstItems = validItems.slice(0, 3);
@@ -230,7 +241,31 @@ async function commitInvoicesSafely(invoicesList: Factura[], uid: string) {
         handleFirestoreError(err, OperationType.WRITE, `facturas/${invId}/items`);
       }
     }
+
+    committedItemsMap.set(invId, normalizedItems);
   }
+
+  return committedItemsMap;
+}
+
+function mapHeaderToFactura(docId: string, data: Record<string, any>, itemsCache: Map<string, FacturaItem[]>): Factura {
+  return {
+    numero: Number(data.numero || 0),
+    fecha: String(data.fecha || ''),
+    fechaVencimiento: typeof data.fechaVencimiento === 'string' ? data.fechaVencimiento : undefined,
+    cliente: String(data.cliente || ''),
+    ruc: typeof data.ruc === 'string' ? data.ruc : undefined,
+    telefono: typeof data.telefono === 'string' ? data.telefono : undefined,
+    correo: typeof data.correo === 'string' ? data.correo : undefined,
+    direccion: typeof data.direccion === 'string' ? data.direccion : undefined,
+    total: Number(data.total || 0),
+    emitida: data.emitida === 'No' ? ('No' as const) : ('Sí' as const),
+    estado: (data.estado as Factura['estado']) || 'Pendiente',
+    fechaPago: typeof data.fechaPago === 'string' ? data.fechaPago : undefined,
+    taxRate: Number(data.taxRate || 0),
+    notas: typeof data.notas === 'string' ? data.notas : undefined,
+    items: itemsCache.get(docId) || [],
+  };
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -373,7 +408,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       await commitBatchedActions(simpleActions, 8, 'initialSeed');
-      await commitInvoicesSafely(initialFacturas, uid);
+      const seededItemsMap = await commitInvoicesSafely(initialFacturas, uid);
+      seededItemsMap.forEach((items, invId) => {
+        invoiceItemsCacheRef.current.set(invId, items);
+      });
+      setFacturas((prev) =>
+        prev.map((inv) => {
+          const cached = seededItemsMap.get(invoiceDocId(inv.numero));
+          return cached ? { ...inv, items: cached } : inv;
+        })
+      );
 
       setSyncStatus('synced');
       setLastSyncTime(new Date());
@@ -563,21 +607,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (missingItemLoads.length > 0) {
           try {
             await Promise.all(
-              missingItemLoads.map(async ({ docId }) => {
-                const itemsSnap = await getDocs(collection(db, 'facturas', docId, 'items'));
-                const loadedItems: FacturaItem[] = itemsSnap.docs
-                  .map((itDoc) => {
-                    const it = itDoc.data();
-                    return {
-                      id: String(it.id || itDoc.id),
-                      producto: String(it.producto || ''),
-                      cant: Number(it.cant || 0),
-                      pu: Number(it.pu || 0),
-                      _orderIndex: Number(it.orderIndex ?? 0),
-                    };
-                  })
-                  .sort((a, b) => a._orderIndex - b._orderIndex)
-                  .map(({ _orderIndex, ...rest }) => rest);
+              missingItemLoads.map(async ({ docId, data }) => {
+                const expectedCount = Number(data.itemsCount || 0);
+                const fetchOrderedItems = async () => {
+                  const itemsSnap = await getDocs(collection(db, 'facturas', docId, 'items'));
+                  return itemsSnap.docs
+                    .map((itDoc) => {
+                      const it = itDoc.data();
+                      return {
+                        id: String(it.id || itDoc.id),
+                        producto: String(it.producto || ''),
+                        cant: Number(it.cant || 0),
+                        pu: Number(it.pu || 0),
+                        _orderIndex: Number(it.orderIndex ?? 0),
+                      };
+                    })
+                    .sort((a, b) => a._orderIndex - b._orderIndex)
+                    .map(({ _orderIndex, ...rest }) => rest);
+                };
+
+                let loadedItems = await fetchOrderedItems();
+                if (loadedItems.length < expectedCount) {
+                  await new Promise((r) => setTimeout(r, 450));
+                  loadedItems = await fetchOrderedItems();
+                }
                 invoiceItemsCacheRef.current.set(docId, loadedItems);
               })
             );
@@ -603,23 +656,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         const list: Factura[] = headers
-          .map(({ docId, data }) => ({
-            numero: Number(data.numero || 0),
-            fecha: String(data.fecha || ''),
-            fechaVencimiento: typeof data.fechaVencimiento === 'string' ? data.fechaVencimiento : undefined,
-            cliente: String(data.cliente || ''),
-            ruc: typeof data.ruc === 'string' ? data.ruc : undefined,
-            telefono: typeof data.telefono === 'string' ? data.telefono : undefined,
-            correo: typeof data.correo === 'string' ? data.correo : undefined,
-            direccion: typeof data.direccion === 'string' ? data.direccion : undefined,
-            total: Number(data.total || 0),
-            emitida: data.emitida === 'No' ? ('No' as const) : ('Sí' as const),
-            estado: (data.estado as Factura['estado']) || 'Pendiente',
-            fechaPago: typeof data.fechaPago === 'string' ? data.fechaPago : undefined,
-            taxRate: Number(data.taxRate || 0),
-            notas: typeof data.notas === 'string' ? data.notas : undefined,
-            items: invoiceItemsCacheRef.current.get(docId) || [],
-          }))
+          .map(({ docId, data }) => mapHeaderToFactura(docId, data, invoiceItemsCacheRef.current))
           .sort((a, b) => b.numero - a.numero);
 
         setFacturas(list);
@@ -663,6 +700,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           invoiceItemsCacheRef.current.set(d.id, loaded);
         })
       );
+      const refreshedList = snap.docs
+        .map((d) => mapHeaderToFactura(d.id, d.data(), invoiceItemsCacheRef.current))
+        .sort((a, b) => b.numero - a.numero);
+      setFacturas(refreshedList);
       setSyncStatus('synced');
       setLastSyncTime(new Date());
       addToast('Datos sincronizados en tiempo real con la nube.', 'success');
@@ -718,7 +759,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSyncStatus('syncing');
     (async () => {
       try {
-        await commitInvoicesSafely([{ ...factura, numero, items: validItems }], uid);
+        const savedItemsMap = await commitInvoicesSafely([{ ...factura, numero, items: validItems }], uid);
+        const savedItems = savedItemsMap.get(invId);
+        if (savedItems) {
+          invoiceItemsCacheRef.current.set(invId, savedItems);
+          setFacturas((prev) =>
+            prev.map((inv) => (inv.numero === numero ? { ...inv, items: savedItems } : inv))
+          );
+        }
         const prodActions: BatchAction[] = newProductionRecords.map((rec) => (b) =>
           b.set(doc(db, 'produccion', rec.id), buildProduccionDoc(rec, uid))
         );
@@ -1214,7 +1262,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               if (!Number.isFinite(num) || num <= 0 || dedupInvoices.has(num)) continue;
               dedupInvoices.set(num, f);
             }
-            await commitInvoicesSafely(Array.from(dedupInvoices.values()), uid);
+            const importedItemsMap = await commitInvoicesSafely(Array.from(dedupInvoices.values()), uid);
+            importedItemsMap.forEach((items, invId) => {
+              invoiceItemsCacheRef.current.set(invId, items);
+            });
+            setFacturas((prev) =>
+              prev.map((inv) => {
+                const cached = importedItemsMap.get(invoiceDocId(inv.numero));
+                return cached ? { ...inv, items: cached } : inv;
+              })
+            );
           }
 
           setSyncStatus('synced');
