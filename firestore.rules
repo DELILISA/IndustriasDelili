@@ -32,8 +32,12 @@ service cloud.firestore {
       return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
     }
 
+    function hasEmailToken() {
+      return isSignedIn() && 'email' in request.auth.token && request.auth.token.email is string;
+    }
+
     function isTrustedAuth() {
-      return isSignedIn() && (
+      return hasEmailToken() && (
         request.auth.token.email_verified == true ||
         (
           request.auth.token.firebase.sign_in_provider == 'password' &&
@@ -44,7 +48,7 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email.lower() == 'eabrego88@gmail.com';
+      return isVerified() && hasEmailToken() && request.auth.token.email.lower() == 'eabrego88@gmail.com';
     }
 
     function isAdmin() {
@@ -196,7 +200,7 @@ service cloud.firestore {
           (resource == null || existing().email == request.auth.token.email.lower())
         )
       );
-      allow list: if isAdmin() && resource.data.email is string;
+      allow list: if isAdmin();
 
       allow create: if isAdmin()
         && isValidId(userId)
@@ -239,7 +243,7 @@ service cloud.firestore {
     // Products Catalog
     match /productos/{productId} {
       allow get: if isAuthorizedStaff() && isValidId(productId);
-      allow list: if isAuthorizedStaff() && resource.data.id is string;
+      allow list: if isAuthorizedStaff();
 
       allow create: if isAuthorizedStaff()
         && isValidId(productId)
@@ -265,7 +269,7 @@ service cloud.firestore {
     // Clients Catalog
     match /clientes/{clientId} {
       allow get: if isAuthorizedStaff() && isValidId(clientId);
-      allow list: if isAuthorizedStaff() && resource.data.id is string;
+      allow list: if isAuthorizedStaff();
 
       allow create: if isAuthorizedStaff()
         && isValidId(clientId)
@@ -291,7 +295,7 @@ service cloud.firestore {
     // Suppliers Catalog
     match /proveedores/{supplierId} {
       allow get: if isAuthorizedStaff() && isValidId(supplierId);
-      allow list: if isAuthorizedStaff() && resource.data.id is string;
+      allow list: if isAuthorizedStaff();
 
       allow create: if isAuthorizedStaff()
         && isValidId(supplierId)
@@ -317,7 +321,7 @@ service cloud.firestore {
     // Commercial Invoices (Immutable Amounts & Client; Tracking Status Updates Only)
     match /facturas/{invoiceId} {
       allow get: if isAuthorizedStaff() && isValidId(invoiceId);
-      allow list: if isAuthorizedStaff() && resource.data.numero is int;
+      allow list: if isAuthorizedStaff();
 
       allow create: if isAuthorizedStaff()
         && isValidId(invoiceId)
@@ -351,7 +355,7 @@ service cloud.firestore {
           && isValidId(invoiceId)
           && isValidId(itemId)
           && exists(/databases/$(database)/documents/facturas/$(invoiceId));
-        allow list: if isAuthorizedStaff() && resource.data.invoiceId == invoiceId;
+        allow list: if isAuthorizedStaff() && isValidId(invoiceId);
 
         allow create: if isAuthorizedStaff()
           && isValidId(invoiceId)
@@ -374,7 +378,7 @@ service cloud.firestore {
     // Production Orders
     match /produccion/{prodId} {
       allow get: if isAuthorizedStaff() && isValidId(prodId);
-      allow list: if isAuthorizedStaff() && resource.data.id is string;
+      allow list: if isAuthorizedStaff();
 
       allow create: if isAuthorizedStaff()
         && isValidId(prodId)
