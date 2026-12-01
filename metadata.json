@@ -1,0 +1,8 @@
+{
+  "name": "Industria Delili S.A. - Facturación y Gestión",
+  "description": "Sistema moderno de facturación oficial, seguimiento de cuentas por cobrar, control de producción, clientes y catálogo de productos para Industria Delili S.A.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

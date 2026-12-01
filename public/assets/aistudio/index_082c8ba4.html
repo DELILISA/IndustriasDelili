@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delili S.A. - Sistema de Facturación y Gestión</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Firebase App (Core) y Realtime Database SDK (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+
+        @media print {
+            body * { visibility: hidden; }
+            #factura-print-area, #factura-print-area * { visibility: visible; }
+            #factura-print-area { 
+                position: absolute; 
+                left: 0; 
+                top: 0; 
+                width: 100%; 
+                border: none !important; 
+                box-shadow: none !important; 
+                padding: 5mm !important; 
+            }
+            .no-print { display: none !important; }
+
+            @page {
+                size: portrait;
+                margin: 5mm;
+            }
+
+            /* Forzar repetición de encabezados de tabla en cada página impresa */
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+
+            #factura-print-area select, #factura-print-area input {
+                -webkit-appearance: none !important;
+                -moz-appearance: none !important;
+                appearance: none !important;
+                background: transparent !important;
+                border: none !important;
+                padding: 1px 0 !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Navbar Superior -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-50 no-print">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold text-lg"><i class="fa-solid fa-industry"></i></div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight">INDUSTRIA DELILI S.A.</h1>
+                    <p class="text-xs text-slate-400">Sincronización Cloud Activa</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3">
+                <span id="current-date" class="text-xs text-slate-300 hidden sm:inline"></span>
+                <span id="sync-status" class="text-xs bg-amber-500 text-white px-2 py-1 rounded font-medium"><i class="fa-solid fa-rotate animate-spin mr-1"></i> Conectando...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Layout Principal -->
+    <div class="flex-1 max-w-7xl w-full mx-auto p-2 sm:p-4 md:flex gap-6">
+        
+        <!-- Sidebar de Navegación -->
+        <aside class="w-full md:w-64 mb-4 md:mb-0 flex-shrink-0 no-print">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sticky top-20">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 mb-2">Menú Principal</p>
+                <nav class="space-y-1" id="nav-menu">
+                    <button onclick="switchTab('resumen')" data-tab="resumen" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition bg-indigo-50 text-indigo-700">
+                        <i class="fa-solid fa-chart-pie w-5"></i><span>Resumen (Dashboard)</span>
+                    </button>
+                    <button onclick="switchTab('seguimiento')" data-tab="seguimiento" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-list-check w-5"></i><span>Seguimiento Facturas</span>
+                    </button>
+                    <button onclick="switchTab('plantilla')" data-tab="plantilla" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-file-invoice-dollar w-5"></i><span>Plantilla de Factura</span>
+                    </button>
+                    <button onclick="switchTab('produccion')" data-tab="produccion" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-boxes-stacked w-5"></i><span>Registro Producción</span>
+                    </button>
+                    <button onclick="switchTab('productos')" data-tab="productos" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-tags w-5"></i><span>Productos y Precios</span>
+                    </button>
+                    <button onclick="switchTab('clientes')" data-tab="clientes" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-users w-5"></i><span>Clientes</span>
+                    </button>
+                    <button onclick="switchTab('proveedores')" data-tab="proveedores" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-truck-field w-5"></i><span>Proveedores</span>
+                    </button>
+                </nav>
+            </div>
+        </aside>
+
+        <!-- Contenido Dinámico de las Pestañas -->
+        <main class="flex-1 bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 min-h-[600px] overflow-hidden">
+            
+            <!-- 1. RESUMEN -->
+            <div id="tab-resumen" class="tab-content space-y-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-4 gap-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Resumen General — DELILI S.A.</h2>
+                        <p class="text-sm text-slate-500">Indicadores financieros actualizados en tiempo real.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 bg-slate-50 p-2 rounded-xl border">
+                        <select id="filtro-mes" onchange="renderResumen()" class="border rounded p-1.5 text-xs bg-white text-slate-700 font-medium">
+                            <option value="todos">Todos los meses</option>
+                            <option value="01">Enero</option>
+                            <option value="02">Febrero</option>
+                            <option value="03">Marzo</option>
+                            <option value="04">Abril</option>
+                            <option value="05">Mayo</option>
+                            <option value="06">Junio</option>
+                            <option value="07">Julio</option>
+                            <option value="08">Agosto</option>
+                            <option value="09">Septiembre</option>
+                            <option value="10">Octubre</option>
+                            <option value="11">Noviembre</option>
+                            <option value="12">Diciembre</option>
+                        </select>
+                        <select id="filtro-anio" onchange="renderResumen()" class="border rounded p-1.5 text-xs bg-white text-slate-700 font-medium">
+                            <option value="todos">Todos los años</option>
+                            <option value="2025">2025</option>
+                            <option value="2026" selected>2026</option>
+                            <option value="2027">2027</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-xl">
+                        <p class="text-xs font-semibold text-indigo-600 uppercase">Total Facturado</p>
+                        <p id="kpi-facturado" class="text-2xl font-bold text-indigo-900 mt-1">$0.00</p>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-100 p-4 rounded-xl">
+                        <p class="text-xs font-semibold text-emerald-600 uppercase">Total Cobrado</p>
+                        <p id="kpi-cobrado" class="text-2xl font-bold text-emerald-900 mt-1">$0.00</p>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-100 p-4 rounded-xl">
+                        <p class="text-xs font-semibold text-amber-600 uppercase">Pendiente de Cobro</p>
+                        <p id="kpi-pendiente" class="text-2xl font-bold text-amber-900 mt-1">$0.00</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
+                    <div class="bg-slate-50 p-3 rounded-lg border text-center">
+                        <span class="text-xs text-slate-500 block">Emitidas</span>
+                        <span id="kpi-emitidas" class="text-lg font-bold text-slate-800">0</span>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg border text-center">
+                        <span class="text-xs text-slate-500 block">Sin Emitir</span>
+                        <span id="kpi-sinemitir" class="text-lg font-bold text-slate-800">0</span>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg border text-center">
+                        <span class="text-xs text-slate-500 block">Pagadas</span>
+                        <span id="kpi-pagadas" class="text-lg font-bold text-emerald-600">0</span>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-lg border text-center">
+                        <span class="text-xs text-slate-500 block">Vencidas</span>
+                        <span id="kpi-vencidas" class="text-lg font-bold text-rose-600">0</span>
+                    </div>
+                </div>
+                <div class="pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-4 rounded-xl border">
+                        <h3 class="text-sm font-semibold mb-4 text-slate-700">Estado de Cobros</h3>
+                        <div class="h-64 flex justify-center"><canvas id="chartCobros"></canvas></div>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl border">
+                        <h3 class="text-sm font-semibold mb-4 text-slate-700">Facturación del Periodo</h3>
+                        <div class="h-64 flex justify-center"><canvas id="chartFacturacion"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. SEGUIMIENTO -->
+            <div id="tab-seguimiento" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Seguimiento de Facturas</h2>
+                        <p class="text-sm text-slate-500">Historial central de facturas generadas.</p>
+                    </div>
+                    <button onclick="nuevaFacturaDesdeSeguimiento()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm px-4 py-2 rounded-lg font-medium shadow-sm transition"><i class="fa-solid fa-plus mr-1"></i> Nueva Factura</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm min-w-[650px]">
+                        <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+                            <tr>
+                                <th class="p-3">N° Factura</th>
+                                <th class="p-3">Fecha</th>
+                                <th class="p-3">Cliente</th>
+                                <th class="p-3">Total</th>
+                                <th class="p-3">Emitida</th>
+                                <th class="p-3">Estado</th>
+                                <th class="p-3 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-seguimiento-body" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 3. PLANTILLA FACTURA -->
+            <div id="tab-plantilla" class="tab-content hidden space-y-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-4 gap-3 no-print">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800" id="plantilla-titulo-header">Generador de Factura</h2>
+                        <p class="text-sm text-slate-500" id="plantilla-sub-header">Crea, edita e imprime facturas oficiales de DELILI S.A.</p>
+                    </div>
+                    <div class="space-x-2 flex items-center flex-wrap gap-2">
+                        <button id="btn-guardar-factura" onclick="guardarFacturaActual()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm px-4 py-2 rounded-lg font-medium shadow-sm transition"><i class="fa-solid fa-floppy-disk mr-1"></i> Guardar</button>
+                        <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-700 text-white text-sm px-4 py-2 rounded-lg font-medium shadow-sm transition"><i class="fa-solid fa-print mr-1"></i> Imprimir</button>
+                        <button onclick="switchTab('seguimiento')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm px-4 py-2 rounded-lg font-medium transition"><i class="fa-solid fa-arrow-left mr-1"></i> Volver</button>
+                    </div>
+                </div>
+
+                <!-- Papel Factura Optimizado -->
+                <div class="bg-white border rounded-xl p-3 sm:p-5 shadow-sm max-w-3xl mx-auto space-y-3 text-sm" id="factura-print-area">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-2 gap-2">
+                        <div>
+                            <h2 class="text-lg font-bold text-indigo-900 leading-tight">INDUSTRIA DELILI</h2>
+                            <p class="text-[10px] text-slate-500">RUC: 15566924-2-2018 DV44 · Tel: 238-0925 / 0926</p>
+                            <p class="text-[10px] text-slate-500">Urb Bella Vista Calle Aquilino De la Guardia, Panamá</p>
+                        </div>
+                        <div class="text-left sm:text-right w-full sm:w-auto flex sm:flex-col justify-between items-center sm:items-end">
+                            <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wide">FACTURA</h3>
+                            <div class="flex items-center space-x-1.5 mt-0.5">
+                                <span class="text-[11px] font-semibold text-slate-600">No.</span>
+                                <input type="number" id="fact-numero" class="w-16 border rounded p-0.5 text-center font-bold text-indigo-600 bg-slate-50 text-xs">
+                            </div>
+                            <div class="flex items-center space-x-1.5 mt-0.5">
+                                <span class="text-[11px] text-slate-600">Fecha:</span>
+                                <input type="date" id="fact-fecha" class="border rounded p-0.5 text-[11px] bg-slate-50">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-50 p-2.5 rounded-lg border grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div>
+                            <label class="text-[10px] font-semibold text-slate-500 block mb-0.5" id="label-cliente-titulo">CLIENTE: <span class="text-rose-500">*</span></label>
+                            <div id="container-cliente"></div>
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-semibold text-slate-500 block mb-0.5">TELÉFONO:</label>
+                            <input type="text" id="fact-telefono" class="w-full border rounded p-1 text-xs bg-white" placeholder="Teléfono">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-semibold text-slate-500 block mb-0.5">CORREO ELECTRÓNICO:</label>
+                            <input type="email" id="fact-correo" class="w-full border rounded p-1 text-xs bg-white" placeholder="Correo electrónico">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-semibold text-slate-500 block mb-0.5">DIRECCIÓN:</label>
+                            <input type="text" id="fact-direccion" class="w-full border rounded p-1 text-xs bg-white" placeholder="Dirección">
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs min-w-[500px]">
+                            <thead class="bg-slate-100 text-slate-600 uppercase text-[10px]">
+                                <tr>
+                                    <th class="p-1.5">Servicio / Producto</th>
+                                    <th class="p-1.5 w-16 text-center">Cant</th>
+                                    <th class="p-1.5 w-20 text-right">P/U ($)</th>
+                                    <th class="p-1.5 w-20 text-right">Total ($)</th>
+                                    <th class="p-1.5 w-8 no-print"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="fact-items-body" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                        <button id="btn-agregar-linea" onclick="agregarItemFactura()" class="mt-2 text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-3 py-1 rounded font-medium transition no-print"><i class="fa-solid fa-plus mr-1"></i> Agregar Línea</button>
+                    </div>
+
+                    <div class="flex justify-end pt-2 border-t">
+                        <div class="w-60 space-y-1 text-xs">
+                            <div class="flex justify-between items-center text-slate-600">
+                                <span>Subtotal:</span>
+                                <span id="fact-subtotal">$0.00</span>
+                            </div>
+                            <div class="flex justify-between items-center text-slate-600">
+                                <div class="flex items-center space-x-1">
+                                    <span>Impuesto (ITBMS):</span>
+                                    <div id="container-tax-rate" class="inline-block"></div>
+                                </div>
+                                <span id="fact-tax-amount">$0.00</span>
+                            </div>
+                            <div class="flex justify-between items-center text-sm font-bold text-slate-800 pt-1 border-t">
+                                <span>TOTAL A PAGAR:</span>
+                                <span id="fact-total-general" class="text-indigo-600">$0.00</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t text-[10px] text-slate-500 text-center flex flex-col sm:flex-row justify-between items-center">
+                        <span class="font-semibold text-slate-700">Industrias Delili</span>
+                        <span>Banco General · Ahorros · 04-72-98-801371-6</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. REGISTRO DE PRODUCCIÓN -->
+            <div id="tab-produccion" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Registro de Producción</h2>
+                        <p class="text-sm text-slate-500">Control de producción asociado a cada factura.</p>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm min-w-[500px]">
+                        <thead class="bg-slate-900 text-white uppercase text-xs">
+                            <tr>
+                                <th class="p-3">N° Factura</th>
+                                <th class="p-3">Fecha</th>
+                                <th class="p-3">Producto</th>
+                                <th class="p-3">Cantidad</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-produccion-body" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 5. PRODUCTOS Y PRECIOS -->
+            <div id="tab-productos" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Lista de Precios y Productos</h2>
+                        <p class="text-sm text-slate-500">Fuente oficial para los desplegables de facturación.</p>
+                    </div>
+                    <button onclick="abrirModalProducto()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm px-4 py-2 rounded-lg font-medium shadow-sm transition"><i class="fa-solid fa-plus mr-1"></i> Agregar</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm min-w-[600px]">
+                        <thead class="bg-slate-100 text-slate-600 uppercase text-xs">
+                            <tr>
+                                <th class="p-3">Categoría</th>
+                                <th class="p-3">Producto</th>
+                                <th class="p-3">Precio ($)</th>
+                                <th class="p-3">Cant. Mínima</th>
+                                <th class="p-3 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-productos-body" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 6. CLIENTES -->
+            <div id="tab-clientes" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Directorio de Clientes</h2>
+                        <p class="text-sm text-slate-500">Gestión de datos de facturación de clientes.</p>
+                    </div>
+                    <button onclick="abrirModalCliente()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm px-4 py-2 rounded-lg font-medium shadow-sm transition"><i class="fa-solid fa-plus mr-1"></i> Nuevo</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm min-w-[650px]">
+                        <thead class="bg-slate-900 text-white uppercase text-xs">
+                            <tr>
+                                <th class="p-3">CLIENTE</th>
+                                <th class="p-3">RUC / DV</th>
+                                <th class="p-3">CORREO</th>
+                                <th class="p-3">TELÉFONO</th>
+                                <th class="p-3 text-center">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-clientes-body" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 7. PROVEEDORES -->
+            <div id="tab-proveedores" class="tab-content hidden space-y-6">
+                <div class="flex justify-between items-center border-b pb-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Directorio de Proveedores</h2>
+                        <p class="text-sm text-slate-500">Gestión de datos de proveedores y aliados comerciales.</p>
+                    </div>
+                    <button onclick="abrirModalProveedor()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm px-4 py-2 rounded-lg font-medium shadow-sm transition"><i class="fa-solid fa-plus mr-1"></i> Nuevo</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm min-w-[600px]">
+                        <thead class="bg-slate-900 text-white uppercase text-xs">
+                            <tr>
+                                <th class="p-3">PROVEEDOR</th>
+                                <th class="p-3">RUC / DV</th>
+                                <th class="p-3">TELÉFONO</th>
+                                <th class="p-3 text-center">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-proveedores-body" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Script de Firebase y Funcionalidad -->
+    <script>
+        const firebaseConfig = {
+          apiKey: "AIzaSyAAy8OSK0cZYqoOoRfHYsskqxJQkuIhzpw",
+          authDomain: "delilifacturacion.firebaseapp.com",
+          databaseURL: "https://delilifacturacion-default-rtdb.firebaseio.com",
+          projectId: "delilifacturacion",
+          storageBucket: "delilifacturacion.firebasestorage.app",
+          messagingSenderId: "89296411734",
+          appId: "1:89296411734:web:3cb3d4db729d91e7036ff7",
+          measurementId: "G-ZHS4626WRC"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const dbRef = firebase.database().ref('delili_db');
+
+        const lista51Productos = [
+            {"categoria": "Panadería y Repostería", "producto": "Bizcocho de Vainilla", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Bizcocho de Cinamon Cake", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Bizcocho Marmoleado", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Bizcocho de Limón", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Bizcocho de Banano y Nueces", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Muffin de Zanahoria", "precio": 1.25, "minima": "6 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Muffin de Vainilla", "precio": 1.25, "minima": "6 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Muffin de Chocolate", "precio": 1.25, "minima": "6 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Muffin de Avena y Pasitas", "precio": 1.25, "minima": "6 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Birthday Layer Cake", "precio": 1.75, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Layer Cake Chocolate", "precio": 1.75, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Layer Cake Oreo", "precio": 1.75, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Layer Cake Red Velvet", "precio": 1.75, "minima": "10 U"},
+            {"categoria": "Panadería y Repostería", "producto": "Cinnabon Sencillo", "precio": 1.15, "minima": ""},
+            {"categoria": "Panadería y Repostería", "producto": "Cinnabon Oreo", "precio": 1.30, "minima": ""},
+            {"categoria": "Panadería y Repostería", "producto": "Cinnabon Caramelo", "precio": 1.30, "minima": ""},
+            {"categoria": "Empanadas", "producto": "Empanada de Pollo", "precio": 0.95, "minima": "12 UND"},
+            {"categoria": "Empanadas", "producto": "Empanada de Ropa Vieja", "precio": 0.95, "minima": "12 UND"},
+            {"categoria": "Empanadas", "producto": "Empanada Queso Crema", "precio": 0.95, "minima": "12 UND"},
+            {"categoria": "Empanadas", "producto": "Empanada de Ricotta y Espinacas", "precio": 0.90, "minima": "12 UND"},
+            {"categoria": "Empanadas", "producto": "Empanada Jamón y Queso Crema", "precio": 0.95, "minima": "12 UND"},
+            {"categoria": "Empanadas", "producto": "Empanada Chilena — Pasitas, Aceituna y Huevo", "precio": 1.25, "minima": "12 UND"},
+            {"categoria": "Paninis y Croissants", "producto": "Croissants", "precio": 1.00, "minima": "12 U"},
+            {"categoria": "Paninis y Croissants", "producto": "Croissant de Jamón y Queso", "precio": 2.50, "minima": "12 U"},
+            {"categoria": "Paninis y Croissants", "producto": "Panini Pollo con Queso Suizo", "precio": 3.75, "minima": "6 U"},
+            {"categoria": "Paninis y Croissants", "producto": "Panini de Pierna Selva Negra con Mozzarella", "precio": 3.75, "minima": "6 U"},
+            {"categoria": "Paninis y Croissants", "producto": "Panini de Pechuga de Pavo y Queso Suizo", "precio": 3.75, "minima": "6 U"},
+            {"categoria": "Paninis y Croissants", "producto": "Panini Italiano con Queso Suizo", "precio": 3.75, "minima": "6 U"},
+            {"categoria": "Almuerzos Delili", "producto": "Arroz con Pollo y Plátanos en Tentación con Coleslaw", "precio": 2.25, "minima": "6 U"},
+            {"categoria": "Almuerzos Delili", "producto": "Lasagna de Pollo", "precio": 3.00, "minima": "6 U"},
+            {"categoria": "Almuerzos Delili", "producto": "Lasagna de Carne", "precio": 3.00, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Tres Leches Tradicional", "precio": 2.00, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "4 Leches", "precio": 2.25, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Tres Leches de Oreo", "precio": 2.40, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Tres Leches de Red Velvet", "precio": 2.40, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Tres Leches de Fresa", "precio": 2.40, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Pie de Limón", "precio": 2.25, "minima": "4 U"},
+            {"categoria": "Postres", "producto": "Dulce de Zanahoria", "precio": 2.25, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Dulce de Leche", "precio": 2.25, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Brownies", "precio": 0.80, "minima": "10 U"},
+            {"categoria": "Postres", "producto": "Cheesecake de Fresa", "precio": 2.50, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Cheesecake de Dulce de Leche", "precio": 2.50, "minima": "6 U"},
+            {"categoria": "Postres", "producto": "Set de Galletitas de Avena", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Postres", "producto": "Set de Galletitas de Chocolate", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Postres", "producto": "Set de Galletitas de Red Velvet", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Postres", "producto": "Set de Galletitas de Mantequilla", "precio": 0.85, "minima": "10 U"},
+            {"categoria": "Postres", "producto": "Granola", "precio": 3.00, "minima": ""},
+            {"categoria": "Postres", "producto": "Set de Galletitas de Chocochips", "precio": 1.00, "minima": ""},
+            {"categoria": "Rellenos y Emparedados", "producto": "Relleno Emparedado de Pollo", "precio": 1.50, "minima": ""},
+            {"categoria": "Rellenos y Emparedados", "producto": "Relleno Emparedado Pierna", "precio": 1.50, "minima": ""},
+            {"categoria": "Rellenos y Emparedados", "producto": "Relleno Emparedado Italiano", "precio": 1.50, "minima": ""}
+        ];
+
+        const clientesOficiales = [
+            { nombre: "Tower Bank", ruc: "8-765-4321 DV 12", correo: "compras@towerbank.com", direccion: "Calle 50, Torre Tower Bank, Obarrio", telefono: "340-0000" },
+            { nombre: "BAC Credomatic", ruc: "155234-1-2015 DV 09", correo: "facturacion@baccredomatic.pa", direccion: "Calle 50 y Aquilino de la Guardia", telefono: "206-2700" },
+            { nombre: "Club Santa María", ruc: "8-888-1234 DV 55", correo: "eventos@santamariaclub.com", direccion: "Santa María Golf & Country Club", telefono: "302-5500" },
+            { nombre: "Parque Omar", ruc: "GOB-PAN-2019 DV 00", correo: "administracion@parqueomar.gob.pa", direccion: "Vía Porras, San Francisco", telefono: "507-1111" },
+            { nombre: "Tower Consortium", ruc: "192837-2-2020 DV 33", correo: "ventas@towerconsortium.com", direccion: "Costa del Este, Ave. Principal", telefono: "271-8800" }
+        ];
+
+        let db = {
+            seguimiento: [],
+            produccion: [],
+            productos: lista51Productos,
+            clientes: clientesOficiales,
+            proveedores: [
+                { nombre: "Molinos de Panamá", ruc: "12345-1-1 DV 01", direccion: "Vía Tocumen, Sector Industrial", telefono: "231-5555" },
+                { nombre: "Distribuidora de Lácteos S.A.", ruc: "88990-2-2019 DV 44", direccion: "Av. Ricardo J. Alfaro", telefono: "260-1234" }
+            ]
+        };
+
+        let modoSoloLectura = false; 
+        let facturaImpuestoActual = 0;
+
+        dbRef.on('value', (snapshot) => {
+            const data = snapshot.val();
+            const statusEl = document.getElementById('sync-status');
+            
+            if (data) {
+                db = data;
+            } else {
+                dbRef.set(db);
+            }
+            
+            if(statusEl) {
+                statusEl.className = "text-xs bg-emerald-600 text-white px-2 py-1 rounded font-medium";
+                statusEl.innerHTML = `<i class="fa-solid fa-cloud-arrow-down mr-1"></i> Sincronizado`;
+            }
+            renderCurrentTab();
+        }, (error) => {
+            const statusEl = document.getElementById('sync-status');
+            if(statusEl) {
+                statusEl.className = "text-xs bg-rose-600 text-white px-2 py-1 rounded font-medium";
+                statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Error de Red`;
+            }
+        });
+
+        function salvarDB() {
+            dbRef.set(db).catch(err => alert("Error al guardar en la nube: " + err.message));
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-indigo-50', 'text-indigo-700');
+                btn.classList.add('text-slate-600', 'hover:bg-slate-50');
+            });
+            const activeBtn = document.querySelector(`[data-tab="${tabId}"]`);
+            if(activeBtn) {
+                activeBtn.classList.add('bg-indigo-50', 'text-indigo-700');
+                activeBtn.classList.remove('text-slate-600', 'hover:bg-slate-50');
+            }
+            renderCurrentTab();
+        }
+
+        function renderCurrentTab() {
+            const active = document.querySelector('.tab-content:not(.hidden)').id;
+            if(active === 'tab-resumen') renderResumen();
+            if(active === 'tab-seguimiento') renderSeguimiento();
+            if(active === 'tab-plantilla') initPlantilla();
+            if(active === 'tab-produccion') renderProduccion();
+            if(active === 'tab-productos') renderProductos();
+            if(active === 'tab-clientes') renderClientes();
+            if(active === 'tab-proveedores') renderProveedores();
+        }
+
+        let chartCobrosInst = null;
+        let chartFactInst = null;
+
+        function renderResumen() {
+            const mesFiltro = document.getElementById('filtro-mes').value;
+            const anioFiltro = document.getElementById('filtro-anio').value;
+
+            let facturasFiltradas = (db.seguimiento || []).filter(item => {
+                if(!item.fecha) return false;
+                const partes = item.fecha.split('-');
+                return (anioFiltro === 'todos' || partes[0] === anioFiltro) && (mesFiltro === 'todos' || partes[1] === mesFiltro);
+            });
+
+            let totalFact = facturasFiltradas.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
+            let totalCobrado = facturasFiltradas.filter(i => i.estado === 'Pagada').reduce((acc, item) => acc + (Number(item.total) || 0), 0);
+            let totalPendiente = totalFact - totalCobrado;
+
+            document.getElementById('kpi-facturado').innerText = '$' + totalFact.toFixed(2);
+            document.getElementById('kpi-cobrado').innerText = '$' + totalCobrado.toFixed(2);
+            document.getElementById('kpi-pendiente').innerText = '$' + totalPendiente.toFixed(2);
+
+            document.getElementById('kpi-emitidas').innerText = facturasFiltradas.filter(i => i.emitida === 'Sí').length;
+            document.getElementById('kpi-sinemitir').innerText = facturasFiltradas.filter(i => i.emitida === 'No').length;
+            document.getElementById('kpi-pagadas').innerText = facturasFiltradas.filter(i => i.estado === 'Pagada').length;
+            document.getElementById('kpi-vencidas').innerText = facturasFiltradas.filter(i => i.estado === 'Vencida').length;
+
+            const ctx1 = document.getElementById('chartCobros').getContext('2d');
+            if(chartCobrosInst) chartCobrosInst.destroy();
+            chartCobrosInst = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Cobrado', 'Pendiente'],
+                    datasets: [{ data: [totalCobrado, totalPendiente], backgroundColor: ['#10b981', '#f59e0b'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            const ctx2 = document.getElementById('chartFacturacion').getContext('2d');
+            if(chartFactInst) chartFactInst.destroy();
+            chartFactInst = new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: facturasFiltradas.slice(-6).map(i => 'No. ' + i.numero),
+                    datasets: [{ label: 'Total ($)', data: facturasFiltradas.slice(-6).map(i => i.total), backgroundColor: '#6366f1' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        function renderSeguimiento() {
+            const tbody = document.getElementById('tabla-seguimiento-body');
+            tbody.innerHTML = (db.seguimiento || []).map((item, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-semibold text-indigo-600">${item.numero}</td>
+                    <td class="p-3">${item.fecha || '-'}</td>
+                    <td class="p-3">${item.cliente || 'Sin cliente'}</td>
+                    <td class="p-3 font-semibold">$${Number(item.total || 0).toFixed(2)}</td>
+                    <td class="p-3">
+                        <select onchange="actualizarSeguimiento(${idx}, 'emitida', this.value)" class="border rounded p-1 text-xs">
+                            <option value="Sí" ${item.emitida === 'Sí' ? 'selected' : ''}>Sí</option>
+                            <option value="No" ${item.emitida === 'No' ? 'selected' : ''}>No</option>
+                        </select>
+                    </td>
+                    <td class="p-3">
+                        <select onchange="actualizarSeguimiento(${idx}, 'estado', this.value)" class="border rounded p-1 text-xs">
+                            <option value="Pendiente" ${item.estado === 'Pendiente' ? 'selected' : ''}>Pendiente</option>
+                            <option value="Pagada" ${item.estado === 'Pagada' ? 'selected' : ''}>Pagada</option>
+                            <option value="Vencida" ${item.estado === 'Vencida' ? 'selected' : ''}>Vencida</option>
+                        </select>
+                    </td>
+                    <td class="p-3 text-center space-x-2">
+                        <button onclick="abrirFacturaExistente(${item.numero})" title="Ver" class="text-indigo-600 hover:text-indigo-800 text-sm"><i class="fa-solid fa-eye"></i></button>
+                        <button onclick="eliminarFactura(${idx})" title="Eliminar" class="text-rose-500 hover:text-rose-700 text-sm"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function actualizarSeguimiento(idx, campo, valor) {
+            db.seguimiento[idx][campo] = valor;
+            salvarDB();
+        }
+
+        function eliminarFactura(idx) {
+            const facturaAEliminar = db.seguimiento[idx];
+            if(facturaAEliminar) {
+                const num = facturaAEliminar.numero;
+                if(confirm(`¿Estás seguro de eliminar la factura N° ${num}?`)) {
+                    db.seguimiento.splice(idx, 1);
+                    db.produccion = (db.produccion || []).filter(p => Number(p.numero) !== Number(num));
+                    salvarDB();
+                }
+            }
+        }
+
+        function nuevaFacturaDesdeSeguimiento() {
+            modoSoloLectura = false;
+            facturaImpuestoActual = 0;
+            facturaItems = [{ producto: '', cant: 1, pu: 0 }];
+            
+            const fechaPanama = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Panama' });
+            document.getElementById('fact-fecha').value = fechaPanama;
+
+            let maxNum = db.seguimiento && db.seguimiento.length > 0 ? Math.max(...db.seguimiento.map(i => Number(i.numero) || 0)) : 2070;
+            document.getElementById('fact-numero').value = maxNum + 1;
+
+            switchTab('plantilla');
+        }
+
+        let facturaItems = [{ producto: '', cant: 1, pu: 0 }];
+
+        function initPlantilla() {
+            const containerCliente = document.getElementById('container-cliente');
+            const containerTax = document.getElementById('container-tax-rate');
+            const labelCliente = document.getElementById('label-cliente-titulo');
+            const btnGuardar = document.getElementById('btn-guardar-factura');
+            const btnAgregarLinea = document.getElementById('btn-agregar-linea');
+            const tituloHeader = document.getElementById('plantilla-titulo-header');
+            const subHeader = document.getElementById('plantilla-sub-header');
+
+            if(modoSoloLectura) {
+                if(tituloHeader) tituloHeader.innerText = "Consulta de Factura";
+                if(subHeader) subHeader.innerText = "Vista oficial de la factura guardada.";
+                if(labelCliente) labelCliente.innerHTML = "CLIENTE:";
+                if(btnGuardar) btnGuardar.classList.add('hidden');
+                if(btnAgregarLinea) btnAgregarLinea.classList.add('hidden');
+
+                document.getElementById('fact-numero').setAttribute('disabled', 'true');
+                document.getElementById('fact-fecha').setAttribute('disabled', 'true');
+                document.getElementById('fact-telefono').setAttribute('disabled', 'true');
+                document.getElementById('fact-correo').setAttribute('disabled', 'true');
+                document.getElementById('fact-direccion').setAttribute('disabled', 'true');
+
+                containerCliente.innerHTML = `<input type="text" id="fact-cliente" class="w-full border rounded p-1 text-xs bg-white font-medium" disabled>`;
+                containerTax.innerHTML = `<input type="text" id="fact-tax-rate" value="${facturaImpuestoActual}%" class="border rounded px-1.5 py-0.5 text-xs bg-slate-50 w-14 text-center font-semibold" disabled>`;
+            } else {
+                if(tituloHeader) tituloHeader.innerText = "Generador de Factura";
+                if(subHeader) subHeader.innerText = "Crea, edita e imprime facturas oficiales de DELILI S.A.";
+                if(labelCliente) labelCliente.innerHTML = 'CLIENTE: <span class="text-rose-500">*</span>';
+                if(btnGuardar) btnGuardar.classList.remove('hidden');
+                if(btnAgregarLinea) btnAgregarLinea.classList.remove('hidden');
+
+                document.getElementById('fact-numero').removeAttribute('disabled');
+                document.getElementById('fact-fecha').removeAttribute('disabled');
+                document.getElementById('fact-telefono').removeAttribute('disabled');
+                document.getElementById('fact-correo').removeAttribute('disabled');
+                document.getElementById('fact-direccion').removeAttribute('disabled');
+
+                containerCliente.innerHTML = `
+                    <select id="fact-cliente" class="w-full border rounded p-1 text-xs bg-white font-medium" onchange="actualizarDatosCliente()">
+                        <option value="">Seleccione cliente...</option>
+                        ${(db.clientes || []).map(c => `<option value="${c.nombre}">${c.nombre}</option>`).join('')}
+                    </select>
+                `;
+
+                containerTax.innerHTML = `
+                    <select id="fact-tax-rate" onchange="renderFacturaItems()" class="border rounded px-1 py-0.5 text-xs bg-slate-50">
+                        <option value="0" ${facturaImpuestoActual === 0 ? 'selected' : ''}>0%</option>
+                        <option value="7" ${facturaImpuestoActual === 7 ? 'selected' : ''}>7%</option>
+                        <option value="10" ${facturaImpuestoActual === 10 ? 'selected' : ''}>10%</option>
+                        <option value="15" ${facturaImpuestoActual === 15 ? 'selected' : ''}>15%</option>
+                    </select>
+                `;
+            }
+
+            actualizarDatosCliente();
+            renderFacturaItems();
+        }
+
+        function actualizarDatosCliente() {
+            const clienteSelect = document.getElementById('fact-cliente');
+            if(!clienteSelect) return;
+            const cliente = (db.clientes || []).find(c => c.nombre === clienteSelect.value);
+            
+            const telInput = document.getElementById('fact-telefono');
+            const correoInput = document.getElementById('fact-correo');
+            const dirInput = document.getElementById('fact-direccion');
+
+            if(cliente) {
+                if(telInput) telInput.value = cliente.telefono || '';
+                if(correoInput) correoInput.value = cliente.correo || '';
+                if(dirInput) dirInput.value = cliente.direccion || '';
+            } else if (!modoSoloLectura) {
+                if(telInput) telInput.value = '';
+                if(correoInput) correoInput.value = '';
+                if(dirInput) dirInput.value = '';
+            }
+        }
+
+        function renderFacturaItems() {
+            const tbody = document.getElementById('fact-items-body');
+            let subtotalGeneral = 0;
+            tbody.innerHTML = facturaItems.map((item, idx) => {
+                let lineTotal = item.cant * item.pu;
+                subtotalGeneral += lineTotal;
+                
+                if(modoSoloLectura) {
+                    return `
+                        <tr>
+                            <td class="p-1.5 text-slate-800 font-medium">${item.producto}</td>
+                            <td class="p-1.5 text-center text-slate-600">${item.cant}</td>
+                            <td class="p-1.5 text-right text-slate-600">$${Number(item.pu).toFixed(2)}</td>
+                            <td class="p-1.5 text-right font-semibold">$${lineTotal.toFixed(2)}</td>
+                            <td class="p-1.5 text-center no-print"></td>
+                        </tr>
+                    `;
+                } else {
+                    return `
+                        <tr>
+                            <td class="p-1.5">
+                                <select onchange="actualizarItemFactura(${idx}, 'producto', this.value)" class="w-full border rounded p-1 text-xs bg-white">
+                                    <option value="">Seleccionar...</option>
+                                    ${(db.productos || []).map(p => `<option value="${p.producto}" ${p.producto === item.producto ? 'selected' : ''}>${p.producto}</option>`).join('')}
+                                </select>
+                            </td>
+                            <td class="p-1.5"><input type="number" value="${item.cant}" onchange="actualizarItemFactura(${idx}, 'cant', this.value)" class="w-full border rounded p-1 text-center text-xs"></td>
+                            <td class="p-1.5"><input type="number" step="0.01" value="${item.pu}" onchange="actualizarItemFactura(${idx}, 'pu', this.value)" class="w-full border rounded p-1 text-right text-xs"></td>
+                            <td class="p-1.5 text-right font-semibold">$${lineTotal.toFixed(2)}</td>
+                            <td class="p-1.5 text-center no-print"><button onclick="eliminarItemFactura(${idx})" class="text-rose-500 hover:text-rose-700 text-xs"><i class="fa-solid fa-trash"></i></button></td>
+                        </tr>
+                    `;
+                }
+            }).join('');
+
+            // Solución robusta para leer el valor del impuesto tanto en modo edición como en consulta (solo lectura)
+            let taxRate = 0;
+            const taxSelect = document.getElementById('fact-tax-rate');
+            if (taxSelect) {
+                if (taxSelect.tagName === 'SELECT') {
+                    taxRate = Number(taxSelect.value || 0);
+                } else {
+                    taxRate = parseFloat(taxSelect.value) || facturaImpuestoActual || 0;
+                }
+            } else {
+                taxRate = facturaImpuestoActual || 0;
+            }
+
+            const taxAmount = subtotalGeneral * (taxRate / 100);
+            const totalGeneral = subtotalGeneral + taxAmount;
+
+            document.getElementById('fact-subtotal').innerText = '$' + subtotalGeneral.toFixed(2);
+            document.getElementById('fact-tax-amount').innerText = '$' + taxAmount.toFixed(2);
+            document.getElementById('fact-total-general').innerText = '$' + totalGeneral.toFixed(2);
+        }
+
+        function agregarItemFactura() {
+            if(modoSoloLectura) return;
+            facturaItems.push({ producto: '', cant: 1, pu: 0 });
+            renderFacturaItems();
+        }
+
+        function actualizarItemFactura(idx, campo, valor) {
+            if(modoSoloLectura) return;
+            if(campo === 'producto') {
+                let duplicado = facturaItems.some((item, i) => i !== idx && item.producto === valor);
+                if(duplicado && valor !== "") {
+                    alert('¡Este producto ya ha sido agregado!');
+                    facturaItems[idx].producto = "";
+                    facturaItems[idx].pu = 0;
+                    facturaItems[idx].cant = 1;
+                    renderFacturaItems();
+                    return;
+                }
+                facturaItems[idx].producto = valor;
+                const prod = (db.productos || []).find(p => p.producto === valor);
+                if(prod) {
+                    facturaItems[idx].pu = prod.precio;
+                    const match = String(prod.minima || "").match(/\d+/);
+                    facturaItems[idx].cant = match ? parseInt(match[0], 10) : 1;
+                } else {
+                    facturaItems[idx].pu = 0;
+                    facturaItems[idx].cant = 1;
+                }
+            } else if(campo === 'cant') {
+                facturaItems[idx].cant = Number(valor) || 0;
+            } else if(campo === 'pu') {
+                facturaItems[idx].pu = Number(valor) || 0;
+            }
+            renderFacturaItems();
+        }
+
+        function eliminarItemFactura(idx) {
+            if(modoSoloLectura) return;
+            facturaItems.splice(idx, 1);
+            renderFacturaItems();
+        }
+
+        function guardarFacturaActual() {
+            if(modoSoloLectura) return;
+            const cliente = document.getElementById('fact-cliente').value;
+            if(!cliente || cliente.trim() === "") { alert('Seleccione un cliente.'); return; }
+            if(!facturaItems || facturaItems.length === 0) { alert('Agregue al menos un producto.'); return; }
+
+            const numero = Number(document.getElementById('fact-numero').value);
+            const fecha = document.getElementById('fact-fecha').value;
+            const taxRate = Number(document.getElementById('fact-tax-rate')?.value || 0);
+            let subtotal = facturaItems.reduce((acc, i) => acc + (i.cant * i.pu), 0);
+            let total = subtotal * (1 + (taxRate / 100));
+
+            if((db.seguimiento || []).some(i => i.numero === numero)) {
+                alert(`La factura N° ${numero} ya existe.`);
+                return;
+            }
+
+            if(!db.seguimiento) db.seguimiento = [];
+            if(!db.produccion) db.produccion = [];
+
+            db.seguimiento.unshift({ numero, fecha, cliente, total, emitida: 'Sí', estado: 'Pendiente', fechaPago: '', taxRate, items: [...facturaItems] });
+            facturaItems.forEach(item => {
+                if(item.producto) db.produccion.unshift({ numero, fecha, producto: item.producto, cantidad: item.cant });
+            });
+
+            salvarDB();
+            if(confirm(`Factura N° ${numero} guardada en la nube. ¿Desea imprimirla ahora?`)) {
+                modoSoloLectura = true;
+                const clienteG = cliente, taxG = taxRate;
+                facturaImpuestoActual = taxG;
+                initPlantilla();
+                setTimeout(() => {
+                    document.getElementById('fact-cliente').value = clienteG;
+                    const cObj = db.clientes.find(c => c.nombre === clienteG);
+                    if(cObj) {
+                        document.getElementById('fact-telefono').value = cObj.telefono || '';
+                        document.getElementById('fact-correo').value = cObj.correo || '';
+                        document.getElementById('fact-direccion').value = cObj.direccion || '';
+                    }
+                    setTimeout(() => { window.print(); nuevaFacturaDesdeSeguimiento(); }, 150);
+                }, 100);
+            } else {
+                nuevaFacturaDesdeSeguimiento();
+            }
+        }
+
+        function abrirFacturaExistente(num) {
+            const fact = (db.seguimiento || []).find(f => f.numero === num);
+            if(fact) {
+                modoSoloLectura = true;
+                document.getElementById('fact-numero').value = fact.numero;
+                document.getElementById('fact-fecha').value = fact.fecha;
+                facturaImpuestoActual = (fact.taxRate !== undefined && fact.taxRate !== null) ? fact.taxRate : 0;
+                if(fact.items) facturaItems = JSON.parse(JSON.stringify(fact.items));
+                switchTab('plantilla');
+                setTimeout(() => {
+                    document.getElementById('fact-cliente').value = fact.cliente || '';
+                    const cObj = (db.clientes || []).find(c => c.nombre === fact.cliente);
+                    if(cObj) {
+                        document.getElementById('fact-telefono').value = cObj.telefono || '';
+                        document.getElementById('fact-correo').value = cObj.correo || '';
+                        document.getElementById('fact-direccion').value = cObj.direccion || '';
+                    }
+                }, 10);
+            }
+        }
+
+        function renderProduccion() {
+            const tbody = document.getElementById('tabla-produccion-body');
+            tbody.innerHTML = (!db.produccion || db.produccion.length === 0) ? `<tr><td colspan="4" class="p-4 text-center text-slate-400">Sin registros.</td></tr>` :
+                db.produccion.map(i => `<tr class="hover:bg-slate-50"><td class="p-3 font-semibold text-indigo-600">${i.numero}</td><td class="p-3">${i.fecha}</td><td class="p-3">${i.producto}</td><td class="p-3 font-semibold">${i.cantidad}</td></tr>`).join('');
+        }
+
+        function renderProductos() {
+            const tbody = document.getElementById('tabla-productos-body');
+            tbody.innerHTML = (db.productos || []).map((item, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 text-slate-500">${item.categoria}</td>
+                    <td class="p-3 font-semibold text-slate-800">${item.producto}</td>
+                    <td class="p-3 font-bold text-indigo-600">$${Number(item.precio).toFixed(2)}</td>
+                    <td class="p-3 text-slate-500">${item.minima || '-'}</td>
+                    <td class="p-3 text-center space-x-2">
+                        <button onclick="editarProducto(${idx})" class="text-blue-600 hover:text-blue-800"><i class="fa-solid fa-pen-to-square"></i></button>
+                        <button onclick="db.productos.splice(${idx}, 1); salvarDB();" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function abrirModalProducto() {
+            let cat = prompt("Categoría:", "Panadería");
+            let prod = prompt("Nombre del Producto:");
+            let precio = Number(prompt("Precio ($):")) || 0;
+            let minima = prompt("Cantidad Mínima:", "");
+            if(prod) { db.productos.push({ categoria: cat, producto: prod, precio, minima }); salvarDB(); }
+        }
+
+        function editarProducto(idx) {
+            let p = db.productos[idx];
+            let nCat = prompt("Categoría:", p.categoria);
+            let nProd = prompt("Nombre:", p.producto);
+            let nPrec = prompt("Precio:", p.precio);
+            let nMin = prompt("Mínima:", p.minima || "");
+            if(nProd) { p.categoria = nCat; p.producto = nProd; p.precio = Number(nPrec) || p.precio; p.minima = nMin; salvarDB(); }
+        }
+
+        function renderClientes() {
+            const tbody = document.getElementById('tabla-clientes-body');
+            tbody.innerHTML = (db.clientes || []).map((item, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-semibold text-slate-800">${item.nombre}</td>
+                    <td class="p-3 text-slate-600">${item.ruc || '-'}</td>
+                    <td class="p-3 text-slate-600">${item.correo || '-'}</td>
+                    <td class="p-3 text-slate-600">${item.telefono || '-'}</td>
+                    <td class="p-3 text-center space-x-2">
+                        <button onclick="editarCliente(${idx})" class="text-blue-600 hover:text-blue-800"><i class="fa-solid fa-pen-to-square"></i></button>
+                        <button onclick="db.clientes.splice(${idx}, 1); salvarDB();" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function abrirModalCliente() {
+            let nombre = prompt("Nombre / Razón Social:");
+            let ruc = prompt("RUC / DV:");
+            let correo = prompt("Correo:");
+            let direccion = prompt("Dirección:");
+            let telefono = prompt("Teléfono:");
+            if(nombre) { db.clientes.push({ nombre, ruc, correo, direccion, telefono }); salvarDB(); }
+        }
+
+        function editarCliente(idx) {
+            let c = db.clientes[idx];
+            let n = prompt("Nombre:", c.nombre);
+            let r = prompt("RUC:", c.ruc || "");
+            let e = prompt("Correo:", c.correo || "");
+            let d = prompt("Dirección:", c.direccion || "");
+            let t = prompt("Teléfono:", c.telefono || "");
+            if(n) { c.nombre = n; c.ruc = r; c.correo = e; c.direccion = d; c.telefono = t; salvarDB(); }
+        }
+
+        function renderProveedores() {
+            const tbody = document.getElementById('tabla-proveedores-body');
+            tbody.innerHTML = (db.proveedores || []).map((item, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-semibold text-slate-800">${item.nombre}</td>
+                    <td class="p-3 text-slate-600">${item.ruc || '-'}</td>
+                    <td class="p-3 text-slate-600">${item.telefono || '-'}</td>
+                    <td class="p-3 text-center space-x-2">
+                        <button onclick="editarProveedor(${idx})" class="text-blue-600 hover:text-blue-800"><i class="fa-solid fa-pen-to-square"></i></button>
+                        <button onclick="db.proveedores.splice(${idx}, 1); salvarDB();" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function abrirModalProveedor() {
+            let nombre = prompt("Nombre Proveedor:");
+            let ruc = prompt("RUC:");
+            let direccion = prompt("Dirección:");
+            let telefono = prompt("Teléfono:");
+            if(nombre) { db.proveedores.push({ nombre, ruc, direccion, telefono }); salvarDB(); }
+        }
+
+        function editarProveedor(idx) {
+            let p = db.proveedores[idx];
+            let n = prompt("Nombre:", p.nombre);
+            let r = prompt("RUC:", p.ruc || "");
+            let d = prompt("Dirección:", p.direccion || "");
+            let t = prompt("Teléfono:", p.telefono || "");
+            if(n) { p.nombre = n; p.ruc = r; p.direccion = d; p.telefono = t; salvarDB(); }
+        }
+
+        document.getElementById('current-date').innerText = new Date().toLocaleDateString('es-PA', {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Panama'});
+    </script>
+</body>
+</html>

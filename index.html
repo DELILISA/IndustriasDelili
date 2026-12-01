@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Industria Delili S.A. - Facturación y Gestión</title>
+    <meta name="description" content="Sistema moderno de facturación oficial, seguimiento de cuentas por cobrar, control de producción, clientes y catálogo de productos para Industrias Delili S.A." />
+    <meta property="og:title" content="Industria Delili S.A. - Facturación y Gestión" />
+    <meta property="og:description" content="Sistema moderno de facturación oficial, seguimiento de cuentas por cobrar, control de producción, clientes y catálogo de productos para Industrias Delili S.A." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+      body {
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      }
+      .font-tabular {
+        font-family: 'JetBrains Mono', monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      @media print {
+        @page {
+          size: portrait;
+          margin: 10mm;
+        }
+        *, *::before, *::after {
+          box-shadow: none !important;
+          text-shadow: none !important;
+        }
+        html, body {
+          background: #ffffff !important;
+          color: #000000 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100% !important;
+          height: auto !important;
+          min-height: 0 !important;
+          max-height: none !important;
+          overflow: visible !important;
+        }
+        #root, #root > div, div, main {
+          overflow: visible !important;
+          overflow-x: visible !important;
+          overflow-y: visible !important;
+          height: auto !important;
+          min-height: 0 !important;
+          max-height: none !important;
+        }
+        header, aside, nav, .no-print, button, [role="dialog"], .fixed {
+          display: none !important;
+          visibility: hidden !important;
+        }
+        main {
+          display: block !important;
+          border: none !important;
+          box-shadow: none !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          background: transparent !important;
+          width: 100% !important;
+          max-width: 100% !important;
+        }
+        #factura-print-area {
+          display: block !important;
+          visibility: visible !important;
+          border: none !important;
+          box-shadow: none !important;
+          padding: 0 !important;
+          margin: 0 auto !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+        }
+        .invoice-page-sheet {
+          display: block !important;
+          visibility: visible !important;
+          border: none !important;
+          box-shadow: none !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          width: 100% !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+          page-break-after: always !important;
+          break-after: page !important;
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+        }
+        .invoice-page-sheet:last-child {
+          page-break-after: auto !important;
+          break-after: auto !important;
+        }
+        #factura-print-area.invoice-not-saved {
+          display: none !important;
+          visibility: hidden !important;
+        }
+        #factura-print-area * {
+          visibility: visible !important;
+        }
+        #factura-print-area select,
+        #factura-print-area input,
+        #factura-print-area textarea {
+          border: none !important;
+          background: transparent !important;
+          appearance: none !important;
+          -webkit-appearance: none !important;
+          box-shadow: none !important;
+          padding: 0 !important;
+          color: #000000 !important;
+        }
+        #factura-print-area table {
+          page-break-inside: auto !important;
+        }
+        thead {
+          display: table-header-group !important;
+        }
+        tr {
+          page-break-inside: avoid !important;
+          page-break-after: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

@@ -1,0 +1,680 @@
+{
+  "version": 4,
+  "lastUpdated": "2026-11-07T20:27:42.898Z",
+  "productos": [
+    {
+      "id": "prod-1",
+      "categoria": "Panadería y Repostería",
+      "producto": "Bizcocho de Vainilla",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-2",
+      "categoria": "Panadería y Repostería",
+      "producto": "Bizcocho de Cinamon Cake",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-3",
+      "categoria": "Panadería y Repostería",
+      "producto": "Bizcocho Marmoleado",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-4",
+      "categoria": "Panadería y Repostería",
+      "producto": "Bizcocho de Limón",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-5",
+      "categoria": "Panadería y Repostería",
+      "producto": "Bizcocho de Banano y Nueces",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-6",
+      "categoria": "Panadería y Repostería",
+      "producto": "Muffin de Zanahoria",
+      "precio": 1.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-7",
+      "categoria": "Panadería y Repostería",
+      "producto": "Muffin de Vainilla",
+      "precio": 1.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-8",
+      "categoria": "Panadería y Repostería",
+      "producto": "Muffin de Chocolate",
+      "precio": 1.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-9",
+      "categoria": "Panadería y Repostería",
+      "producto": "Muffin de Avena y Pasitas",
+      "precio": 1.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-10",
+      "categoria": "Panadería y Repostería",
+      "producto": "Birthday Layer Cake",
+      "precio": 1.75,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-11",
+      "categoria": "Panadería y Repostería",
+      "producto": "Layer Cake Chocolate",
+      "precio": 1.75,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-12",
+      "categoria": "Panadería y Repostería",
+      "producto": "Layer Cake Oreo",
+      "precio": 1.75,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-13",
+      "categoria": "Panadería y Repostería",
+      "producto": "Layer Cake Red Velvet",
+      "precio": 1.75,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-14",
+      "categoria": "Panadería y Repostería",
+      "producto": "Cinnabon Sencillo",
+      "precio": 1.15,
+      "minima": ""
+    },
+    {
+      "id": "prod-15",
+      "categoria": "Panadería y Repostería",
+      "producto": "Cinnabon Oreo",
+      "precio": 1.3,
+      "minima": ""
+    },
+    {
+      "id": "prod-16",
+      "categoria": "Panadería y Repostería",
+      "producto": "Cinnabon Caramelo",
+      "precio": 1.3,
+      "minima": ""
+    },
+    {
+      "id": "prod-17",
+      "categoria": "Empanadas",
+      "producto": "Empanada de Pollo",
+      "precio": 0.95,
+      "minima": "12 UND"
+    },
+    {
+      "id": "prod-18",
+      "categoria": "Empanadas",
+      "producto": "Empanada de Ropa Vieja",
+      "precio": 0.95,
+      "minima": "12 UND"
+    },
+    {
+      "id": "prod-19",
+      "categoria": "Empanadas",
+      "producto": "Empanada Queso Crema",
+      "precio": 0.95,
+      "minima": "12 UND"
+    },
+    {
+      "id": "prod-20",
+      "categoria": "Empanadas",
+      "producto": "Empanada de Ricotta y Espinacas",
+      "precio": 0.9,
+      "minima": "12 UND"
+    },
+    {
+      "id": "prod-21",
+      "categoria": "Empanadas",
+      "producto": "Empanada Jamón y Queso Crema",
+      "precio": 0.95,
+      "minima": "12 UND"
+    },
+    {
+      "id": "prod-22",
+      "categoria": "Empanadas",
+      "producto": "Empanada Chilena — Pasitas, Aceituna y Huevo",
+      "precio": 1.25,
+      "minima": "12 UND"
+    },
+    {
+      "id": "prod-23",
+      "categoria": "Paninis y Croissants",
+      "producto": "Croissants",
+      "precio": 1,
+      "minima": "12 U"
+    },
+    {
+      "id": "prod-24",
+      "categoria": "Paninis y Croissants",
+      "producto": "Croissant de Jamón y Queso",
+      "precio": 2.5,
+      "minima": "12 U"
+    },
+    {
+      "id": "prod-25",
+      "categoria": "Paninis y Croissants",
+      "producto": "Panini Pollo con Queso Suizo",
+      "precio": 3.75,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-26",
+      "categoria": "Paninis y Croissants",
+      "producto": "Panini de Pierna Selva Negra con Mozzarella",
+      "precio": 3.75,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-27",
+      "categoria": "Paninis y Croissants",
+      "producto": "Panini de Pechuga de Pavo y Queso Suizo",
+      "precio": 3.75,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-28",
+      "categoria": "Paninis y Croissants",
+      "producto": "Panini Italiano con Queso Suizo",
+      "precio": 3.75,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-29",
+      "categoria": "Almuerzos Delili",
+      "producto": "Arroz con Pollo y Plátanos en Tentación con Coleslaw",
+      "precio": 2.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-30",
+      "categoria": "Almuerzos Delili",
+      "producto": "Lasagna de Pollo",
+      "precio": 3,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-31",
+      "categoria": "Almuerzos Delili",
+      "producto": "Lasagna de Carne",
+      "precio": 3,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-32",
+      "categoria": "Postres",
+      "producto": "Tres Leches Tradicional",
+      "precio": 2,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-33",
+      "categoria": "Postres",
+      "producto": "4 Leches",
+      "precio": 2.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-34",
+      "categoria": "Postres",
+      "producto": "Tres Leches de Oreo",
+      "precio": 2.4,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-35",
+      "categoria": "Postres",
+      "producto": "Tres Leches de Red Velvet",
+      "precio": 2.4,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-36",
+      "categoria": "Postres",
+      "producto": "Tres Leches de Fresa",
+      "precio": 2.4,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-37",
+      "categoria": "Postres",
+      "producto": "Pie de Limón",
+      "precio": 2.25,
+      "minima": "4 U"
+    },
+    {
+      "id": "prod-38",
+      "categoria": "Postres",
+      "producto": "Dulce de Zanahoria",
+      "precio": 2.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-39",
+      "categoria": "Postres",
+      "producto": "Dulce de Leche",
+      "precio": 2.25,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-40",
+      "categoria": "Postres",
+      "producto": "Brownies",
+      "precio": 0.8,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-41",
+      "categoria": "Postres",
+      "producto": "Cheesecake de Fresa",
+      "precio": 2.5,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-42",
+      "categoria": "Postres",
+      "producto": "Cheesecake de Dulce de Leche",
+      "precio": 2.5,
+      "minima": "6 U"
+    },
+    {
+      "id": "prod-43",
+      "categoria": "Postres",
+      "producto": "Set de Galletitas de Avena",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-44",
+      "categoria": "Postres",
+      "producto": "Set de Galletitas de Chocolate",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-45",
+      "categoria": "Postres",
+      "producto": "Set de Galletitas de Red Velvet",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-46",
+      "categoria": "Postres",
+      "producto": "Set de Galletitas de Mantequilla",
+      "precio": 0.85,
+      "minima": "10 U"
+    },
+    {
+      "id": "prod-47",
+      "categoria": "Postres",
+      "producto": "Granola",
+      "precio": 3,
+      "minima": ""
+    },
+    {
+      "id": "prod-48",
+      "categoria": "Postres",
+      "producto": "Set de Galletitas de Chocochips",
+      "precio": 1,
+      "minima": ""
+    },
+    {
+      "id": "prod-49",
+      "categoria": "Rellenos y Emparedados",
+      "producto": "Relleno Emparedado de Pollo",
+      "precio": 1.5,
+      "minima": ""
+    },
+    {
+      "id": "prod-50",
+      "categoria": "Rellenos y Emparedados",
+      "producto": "Relleno Emparedado Pierna",
+      "precio": 1.5,
+      "minima": ""
+    },
+    {
+      "id": "prod-51",
+      "categoria": "Rellenos y Emparedados",
+      "producto": "Relleno Emparedado Italiano",
+      "precio": 1.5,
+      "minima": ""
+    }
+  ],
+  "clientes": [
+    {
+      "id": "cli-1",
+      "nombre": "Tower Bank",
+      "ruc": "8-765-4321 DV 12",
+      "correo": "compras@towerbank.com",
+      "direccion": "Calle 50, Torre Tower Bank, Obarrio, Panamá",
+      "telefono": "340-0000"
+    },
+    {
+      "id": "cli-2",
+      "nombre": "BAC Credomatic",
+      "ruc": "155234-1-2015 DV 09",
+      "correo": "facturacion@baccredomatic.pa",
+      "direccion": "Calle 50 y Aquilino de la Guardia, Panamá",
+      "telefono": "206-2700"
+    },
+    {
+      "id": "cli-3",
+      "nombre": "Club Santa María",
+      "ruc": "8-888-1234 DV 55",
+      "correo": "eventos@santamariaclub.com",
+      "direccion": "Santa María Golf & Country Club, Panamá",
+      "telefono": "302-5500"
+    },
+    {
+      "id": "cli-4",
+      "nombre": "Parque Omar",
+      "ruc": "GOB-PAN-2019 DV 00",
+      "correo": "administracion@parqueomar.gob.pa",
+      "direccion": "Vía Porras, San Francisco, Panamá",
+      "telefono": "507-1111"
+    },
+    {
+      "id": "cli-5",
+      "nombre": "Tower Consortium",
+      "ruc": "192837-2-2020 DV 33",
+      "correo": "ventas@towerconsortium.com",
+      "direccion": "Costa del Este, Ave. Principal, Torre Financial Park",
+      "telefono": "271-8800"
+    }
+  ],
+  "proveedores": [
+    {
+      "id": "prov-1",
+      "nombre": "Molinos de Panamá",
+      "ruc": "12345-1-1 DV 01",
+      "direccion": "Vía Tocumen, Sector Industrial Las Cumbres",
+      "telefono": "231-5555",
+      "categoria": "Harinas y Granos"
+    },
+    {
+      "id": "prov-2",
+      "nombre": "Distribuidora de Lácteos S.A.",
+      "ruc": "88990-2-2019 DV 44",
+      "direccion": "Av. Ricardo J. Alfaro, Complejo Comercial",
+      "telefono": "260-1234",
+      "categoria": "Quesos, Mantequillas y Lácteos"
+    },
+    {
+      "id": "prov-3",
+      "nombre": "Empaques e Insumos del Istmo",
+      "ruc": "44556-2-2017 DV 88",
+      "direccion": "Parque Industrial Costa del Este",
+      "telefono": "224-8900",
+      "categoria": "Cajas y Material de Empaque"
+    }
+  ],
+  "facturas": [
+    {
+      "numero": 2071,
+      "fecha": "2026-11-01",
+      "cliente": "BAC Credomatic",
+      "telefono": "206-2700",
+      "correo": "facturacion@baccredomatic.pa",
+      "direccion": "Calle 50 y Aquilino de la Guardia, Panamá",
+      "taxRate": 7,
+      "total": 247.17,
+      "emitida": "Sí",
+      "estado": "Pagada",
+      "fechaPago": "2026-11-02",
+      "items": [
+        {
+          "producto": "Empanada de Pollo",
+          "cant": 48,
+          "pu": 0.95
+        },
+        {
+          "producto": "Muffin de Zanahoria",
+          "cant": 36,
+          "pu": 1.25
+        },
+        {
+          "producto": "Croissant de Jamón y Queso",
+          "cant": 40,
+          "pu": 2.5
+        },
+        {
+          "producto": "Pie de Limón",
+          "cant": 16,
+          "pu": 2.25
+        }
+      ],
+      "notas": "Evento corporativo inauguración sucursal"
+    },
+    {
+      "numero": 2072,
+      "fecha": "2026-11-02",
+      "cliente": "Tower Bank",
+      "telefono": "340-0000",
+      "correo": "compras@towerbank.com",
+      "direccion": "Calle 50, Torre Tower Bank, Obarrio, Panamá",
+      "taxRate": 7,
+      "total": 312.44,
+      "emitida": "Sí",
+      "estado": "Pendiente",
+      "items": [
+        {
+          "producto": "Panini de Pierna Selva Negra con Mozzarella",
+          "cant": 30,
+          "pu": 3.75
+        },
+        {
+          "producto": "Panini Pollo con Queso Suizo",
+          "cant": 24,
+          "pu": 3.75
+        },
+        {
+          "producto": "Tres Leches de Oreo",
+          "cant": 24,
+          "pu": 2.4
+        },
+        {
+          "producto": "Brownies",
+          "cant": 40,
+          "pu": 0.8
+        }
+      ],
+      "notas": "Reunión ejecutiva junta directiva"
+    },
+    {
+      "numero": 2073,
+      "fecha": "2026-11-03",
+      "cliente": "Club Santa María",
+      "telefono": "302-5500",
+      "correo": "eventos@santamariaclub.com",
+      "direccion": "Santa María Golf & Country Club, Panamá",
+      "taxRate": 7,
+      "total": 422.65,
+      "emitida": "Sí",
+      "estado": "Pendiente",
+      "items": [
+        {
+          "producto": "Birthday Layer Cake",
+          "cant": 20,
+          "pu": 1.75
+        },
+        {
+          "producto": "Empanada Chilena — Pasitas, Aceituna y Huevo",
+          "cant": 72,
+          "pu": 1.25
+        },
+        {
+          "producto": "Lasagna de Pollo",
+          "cant": 30,
+          "pu": 3
+        },
+        {
+          "producto": "Cheesecake de Fresa",
+          "cant": 40,
+          "pu": 2.5
+        }
+      ],
+      "notas": "Torneo infantil fin de semana"
+    }
+  ],
+  "produccion": [
+    {
+      "id": "prod-rec-1",
+      "numero": 2073,
+      "fecha": "2026-11-03",
+      "producto": "Birthday Layer Cake",
+      "categoria": "Panadería y Repostería",
+      "cantidad": 20,
+      "estado": "En Producción"
+    },
+    {
+      "id": "prod-rec-2",
+      "numero": 2073,
+      "fecha": "2026-11-03",
+      "producto": "Empanada Chilena — Pasitas, Aceituna y Huevo",
+      "categoria": "Empanadas",
+      "cantidad": 72,
+      "estado": "En Producción"
+    },
+    {
+      "id": "prod-rec-3",
+      "numero": 2073,
+      "fecha": "2026-11-03",
+      "producto": "Lasagna de Pollo",
+      "categoria": "Almuerzos Delili",
+      "cantidad": 30,
+      "estado": "Pendiente"
+    },
+    {
+      "id": "prod-rec-4",
+      "numero": 2073,
+      "fecha": "2026-11-03",
+      "producto": "Cheesecake de Fresa",
+      "categoria": "Postres",
+      "cantidad": 40,
+      "estado": "Pendiente"
+    },
+    {
+      "id": "prod-rec-5",
+      "numero": 2072,
+      "fecha": "2026-11-02",
+      "producto": "Panini de Pierna Selva Negra con Mozzarella",
+      "categoria": "Paninis y Croissants",
+      "cantidad": 30,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-6",
+      "numero": 2072,
+      "fecha": "2026-11-02",
+      "producto": "Panini Pollo con Queso Suizo",
+      "categoria": "Paninis y Croissants",
+      "cantidad": 24,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-7",
+      "numero": 2072,
+      "fecha": "2026-11-02",
+      "producto": "Tres Leches de Oreo",
+      "categoria": "Postres",
+      "cantidad": 24,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-8",
+      "numero": 2072,
+      "fecha": "2026-11-02",
+      "producto": "Brownies",
+      "categoria": "Postres",
+      "cantidad": 40,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-9",
+      "numero": 2071,
+      "fecha": "2026-11-01",
+      "producto": "Empanada de Pollo",
+      "categoria": "Empanadas",
+      "cantidad": 48,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-10",
+      "numero": 2071,
+      "fecha": "2026-11-01",
+      "producto": "Muffin de Zanahoria",
+      "categoria": "Panadería y Repostería",
+      "cantidad": 36,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-11",
+      "numero": 2071,
+      "fecha": "2026-11-01",
+      "producto": "Croissant de Jamón y Queso",
+      "categoria": "Paninis y Croissants",
+      "cantidad": 40,
+      "estado": "Completado"
+    },
+    {
+      "id": "prod-rec-12",
+      "numero": 2071,
+      "fecha": "2026-11-01",
+      "producto": "Pie de Limón",
+      "categoria": "Postres",
+      "cantidad": 16,
+      "estado": "Completado"
+    }
+  ],
+  "testSync": true,
+  "usuarios": [
+    {
+      "id": "user-admin",
+      "nombre": "Administrador Principal",
+      "username": "admin",
+      "role": "admin",
+      "activo": true,
+      "passwordHash": "9392e18e5c2d8c734cabc3b7089e1b57bd11909e3ef712ccf5a1da45c5e24570",
+      "creadoEn": "2026-11-01T00:00:00.000Z",
+      "ultimoAcceso": "2026-11-07T20:27:42.898Z"
+    },
+    {
+      "id": "user-facturador-1",
+      "nombre": "Facturador Ventas 1",
+      "username": "facturador1",
+      "role": "facturador",
+      "activo": true,
+      "passwordHash": "4e4ea0774b134a54c7fc2825ec82b5b6f999fcd4488cc7e4c9ff062fe5f684bd",
+      "creadoEn": "2026-11-01T00:00:00.000Z"
+    },
+    {
+      "id": "user-facturador-2",
+      "nombre": "Facturador Ventas 2",
+      "username": "facturador2",
+      "role": "facturador",
+      "activo": true,
+      "passwordHash": "4e4ea0774b134a54c7fc2825ec82b5b6f999fcd4488cc7e4c9ff062fe5f684bd",
+      "creadoEn": "2026-11-01T00:00:00.000Z"
+    }
+  ]
+}
