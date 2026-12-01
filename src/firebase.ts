@@ -1,5 +1,10 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { initializeApp, deleteApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -11,9 +16,33 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'eabrego88@gmail.com';
+export const INTERNAL_USER_DOMAIN = 'delilisa.local';
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+export function resolveAuthEmail(identifier: string): string {
+  const clean = identifier.trim().toLowerCase();
+  if (!clean) return '';
+  if (clean.includes('@')) {
+    return clean;
+  }
+  const safeUser = clean.replace(/[^a-z0-9._-]/g, '');
+  return safeUser ? `${safeUser}@${INTERNAL_USER_DOMAIN}` : '';
+}
+
+export function isInternalAuthEmail(email: string): boolean {
+  return normalizeEmail(email).endsWith(`@${INTERNAL_USER_DOMAIN}`);
+}
+
+export function formatDisplayIdentifier(email: string, username?: string): string {
+  if (username && username.trim()) return username.trim();
+  const norm = normalizeEmail(email);
+  if (isInternalAuthEmail(norm)) {
+    return norm.split('@')[0];
+  }
+  return norm;
 }
 
 export function emailToDocId(email: string): string {
@@ -28,6 +57,29 @@ export function sanitizeDocId(raw: string): string {
 export function truncateStr(val: string | undefined | null, maxLen: number): string {
   if (!val) return '';
   return String(val).trim().slice(0, maxLen);
+}
+
+/**
+ * Creates a Firebase Email/Password account using a secondary Firebase App instance
+ * so the currently signed-in Administrator is never logged out.
+ */
+export async function createAuthAccountWithoutSignOut(
+  email: string,
+  password: string
+): Promise<string> {
+  const secondaryApp = initializeApp(firebaseConfig, `secondary_${Date.now()}`);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+    return cred.user.uid;
+  } finally {
+    try {
+      await signOut(secondaryAuth);
+    } catch {
+      // Ignore cleanup signout errors
+    }
+    await deleteApp(secondaryApp);
+  }
 }
 
 export enum OperationType {

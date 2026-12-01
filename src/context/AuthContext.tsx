@@ -1,8 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -20,14 +25,26 @@ import { Usuario, UserRole } from '../types';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  createAuthAccountWithoutSignOut,
   db,
   emailToDocId,
+  formatDisplayIdentifier,
   googleProvider,
   handleFirestoreError,
+  isInternalAuthEmail,
   normalizeEmail,
   OperationType,
+  resolveAuthEmail,
   truncateStr,
 } from '../firebase';
+
+interface CreateUserInput {
+  nombre: string;
+  identifier: string;
+  password?: string;
+  authMode: 'password' | 'google';
+  role: UserRole;
+}
 
 interface AuthContextType {
   user: Usuario | null;
@@ -35,22 +52,25 @@ interface AuthContextType {
   authReady: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isPasswordAuthUser: boolean;
   accessDenied: boolean;
   accessDeniedReason: string;
   loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  loginWithCredentials: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   users: Usuario[];
   fetchUsers: () => Promise<void>;
-  createUser: (data: {
-    nombre: string;
-    email: string;
-    role: UserRole;
-  }) => Promise<{ ok: boolean; error?: string }>;
+  createUser: (data: CreateUserInput) => Promise<{ ok: boolean; error?: string }>;
   updateUser: (
     id: string,
     data: { nombre?: string; role?: UserRole; activo?: boolean }
   ) => Promise<{ ok: boolean; error?: string }>;
   deleteUser: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  changeOwnPassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  sendUserPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -64,13 +84,16 @@ function mapDocToUsuario(docId: string, data: Record<string, any>): Usuario {
   }
 
   const email = normalizeEmail(String(data.email || ''));
+  const username = formatDisplayIdentifier(email, typeof data.username === 'string' ? data.username : undefined);
+
   return {
     id: String(data.id || docId),
-    nombre: String(data.nombre || email),
-    username: email,
+    nombre: String(data.nombre || username),
+    username,
     email,
     role: data.role === 'admin' ? 'admin' : 'facturador',
     activo: Boolean(data.activo),
+    authMode: data.authMode === 'password' ? 'password' : 'google',
     uid: typeof data.uid === 'string' ? data.uid : undefined,
     ultimoAcceso: typeof data.ultimoAcceso === 'string' ? data.ultimoAcceso : undefined,
     creadoEn,
@@ -99,11 +122,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      if (!fbUser.email || !fbUser.emailVerified) {
+      const isPasswordProvider = fbUser.providerData.some((p) => p.providerId === 'password');
+
+      if (!fbUser.email || (!fbUser.emailVerified && !isPasswordProvider)) {
         setUser(null);
         setUsers([]);
         setAccessDenied(true);
-        setAccessDeniedReason('Su cuenta de Google debe tener el correo electrónico verificado.');
+        setAccessDeniedReason('Su cuenta debe tener el correo electrónico verificado.');
         setAuthReady(true);
         return;
       }
@@ -116,22 +141,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let snap;
       try {
         snap = await getDoc(userRef);
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.code === 'permission-denied') {
+          setUser(null);
+          setUsers([]);
+          setAccessDenied(true);
+          setAccessDeniedReason(
+            'Este usuario no está autorizado en el sistema. Solicite acceso al Administrador de Industria Delili S.A.'
+          );
+          setAuthReady(true);
+          return;
+        }
         handleFirestoreError(err, OperationType.GET, docPath);
         return;
       }
 
       if (!snap.exists()) {
-        if (normalizedEmail === BOOTSTRAPPED_ADMIN_EMAIL) {
+        if (normalizedEmail === BOOTSTRAPPED_ADMIN_EMAIL && fbUser.emailVerified) {
           const nowIso = new Date().toISOString();
           const nombre = truncateStr(fbUser.displayName || 'Administrador Principal', 120) || 'Administrador Principal';
           try {
             await setDoc(userRef, {
               id: docId,
               nombre,
+              username: normalizedEmail,
               email: normalizedEmail,
               role: 'admin',
               activo: true,
+              authMode: 'google',
               uid: fbUser.uid,
               ultimoAcceso: nowIso,
               createdBy: fbUser.uid,
@@ -150,6 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: normalizedEmail,
             role: 'admin',
             activo: true,
+            authMode: 'google',
             uid: fbUser.uid,
             ultimoAcceso: nowIso,
             creadoEn: nowIso,
@@ -164,7 +202,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUsers([]);
         setAccessDenied(true);
         setAccessDeniedReason(
-          'Esta cuenta de Google no está autorizada. Solicite al Administrador que registre su correo en Control de Usuarios.'
+          'Esta cuenta no está autorizada. Solicite al Administrador que registre su usuario en Control de Usuarios.'
         );
         setAuthReady(true);
         return;
@@ -297,6 +335,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const loginWithCredentials = async (
+    identifier: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const resolvedEmail = resolveAuthEmail(identifier);
+    if (!resolvedEmail || !password) {
+      return { ok: false, error: 'Ingrese su usuario o correo y su contraseña.' };
+    }
+
+    try {
+      setAccessDenied(false);
+      setAccessDeniedReason('');
+      await signInWithEmailAndPassword(auth, resolvedEmail, password);
+      return { ok: true };
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/wrong-password'
+      ) {
+        return { ok: false, error: 'Usuario o contraseña incorrectos.' };
+      }
+      if (code === 'auth/operation-not-allowed') {
+        return {
+          ok: false,
+          error:
+            'El acceso con Usuario y Contraseña aún no está activado en Firebase Console (Authentication → Sign-in method → Correo electrónico/contraseña).',
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return {
+          ok: false,
+          error: 'Demasiados intentos fallidos. Espere unos minutos antes de intentar nuevamente.',
+        };
+      }
+      return { ok: false, error: err?.message || 'Error al iniciar sesión.' };
+    }
+  };
+
   const logout = async () => {
     try {
       await signOut(auth);
@@ -308,45 +386,107 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const createUser = async (newUserData: {
-    nombre: string;
-    email: string;
-    role: UserRole;
-  }): Promise<{ ok: boolean; error?: string }> => {
+  const createUser = async (newUserData: CreateUserInput): Promise<{ ok: boolean; error?: string }> => {
     if (!auth.currentUser) {
       return { ok: false, error: 'Sesión no válida.' };
     }
 
-    const email = normalizeEmail(newUserData.email);
     const nombre = truncateStr(newUserData.nombre, 120);
-    if (!nombre || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { ok: false, error: 'Ingrese un nombre válido y un correo electrónico de Google válido.' };
+    const rawIdentifier = newUserData.identifier.trim().toLowerCase();
+    if (!nombre || !rawIdentifier) {
+      return { ok: false, error: 'Complete el nombre y el usuario o correo.' };
     }
 
-    const docId = emailToDocId(email);
+    let authEmail = '';
+    let displayUsername = rawIdentifier;
+
+    if (newUserData.authMode === 'google') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier)) {
+        return { ok: false, error: 'Para acceso con Google debe ingresar un correo electrónico válido.' };
+      }
+      authEmail = rawIdentifier;
+      displayUsername = rawIdentifier;
+    } else {
+      if (rawIdentifier.includes('@')) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier)) {
+          return { ok: false, error: 'El correo electrónico ingresado no tiene un formato válido.' };
+        }
+        authEmail = rawIdentifier;
+        displayUsername = rawIdentifier;
+      } else {
+        if (!/^[a-z0-9._-]{3,40}$/.test(rawIdentifier)) {
+          return {
+            ok: false,
+            error:
+              'El nombre de usuario debe tener de 3 a 40 caracteres (solo letras, números, punto, guion o guion bajo).',
+          };
+        }
+        authEmail = resolveAuthEmail(rawIdentifier);
+        displayUsername = rawIdentifier;
+      }
+
+      if (!newUserData.password || newUserData.password.length < 6) {
+        return { ok: false, error: 'La contraseña debe tener al menos 6 caracteres.' };
+      }
+    }
+
+    const docId = emailToDocId(authEmail);
     const docPath = `authorizedUsers/${docId}`;
     const userRef = doc(db, 'authorizedUsers', docId);
 
     try {
       const existingSnap = await getDoc(userRef);
       if (existingSnap.exists()) {
-        return { ok: false, error: 'Este correo electrónico ya está registrado en el sistema.' };
+        return { ok: false, error: 'Este usuario o correo ya está registrado en el sistema.' };
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.GET, docPath);
     }
 
+    let createdUid: string | undefined;
+    if (newUserData.authMode === 'password' && newUserData.password) {
+      try {
+        createdUid = await createAuthAccountWithoutSignOut(authEmail, newUserData.password);
+      } catch (err: any) {
+        const code = err?.code || '';
+        if (code === 'auth/operation-not-allowed') {
+          return {
+            ok: false,
+            error:
+              'Activa primero "Correo electrónico/contraseña" en Firebase Console → Authentication → Sign-in method para crear usuarios con clave.',
+          };
+        }
+        if (code === 'auth/email-already-in-use') {
+          return {
+            ok: false,
+            error: 'Este usuario o correo ya existe en Firebase Authentication.',
+          };
+        }
+        if (code === 'auth/weak-password') {
+          return { ok: false, error: 'La contraseña debe tener al menos 6 caracteres.' };
+        }
+        return { ok: false, error: err?.message || 'No se pudo registrar la credencial.' };
+      }
+    }
+
+    const payload: Record<string, any> = {
+      id: docId,
+      nombre,
+      username: truncateStr(displayUsername, 160),
+      email: truncateStr(authEmail, 160),
+      role: newUserData.role,
+      activo: true,
+      authMode: newUserData.authMode,
+      createdBy: auth.currentUser.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (createdUid) {
+      payload.uid = createdUid;
+    }
+
     try {
-      await setDoc(userRef, {
-        id: docId,
-        nombre,
-        email: truncateStr(email, 160),
-        role: newUserData.role,
-        activo: true,
-        createdBy: auth.currentUser.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(userRef, payload);
       return { ok: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, docPath);
@@ -407,6 +547,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const changeOwnPassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const current = auth.currentUser;
+    if (!current || !current.email) {
+      return { ok: false, error: 'No hay una sesión activa.' };
+    }
+    if (newPassword.length < 6) {
+      return { ok: false, error: 'La nueva contraseña debe tener al menos 6 caracteres.' };
+    }
+
+    try {
+      const cred = EmailAuthProvider.credential(current.email, currentPassword);
+      await reauthenticateWithCredential(current, cred);
+      await updatePassword(current, newPassword);
+      return { ok: true };
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        return { ok: false, error: 'La contraseña actual es incorrecta.' };
+      }
+      return { ok: false, error: err?.message || 'No se pudo actualizar la contraseña.' };
+    }
+  };
+
+  const sendUserPasswordReset = async (email: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!email || isInternalAuthEmail(email)) {
+      return {
+        ok: false,
+        error: 'Este usuario usa acceso interno sin correo real; puede cambiar su clave desde su propia sesión o crear un nuevo usuario.',
+      };
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'No se pudo enviar el correo de restablecimiento.' };
+    }
+  };
+
+  const isPasswordAuthUser = Boolean(
+    firebaseUser?.providerData.some((p) => p.providerId === 'password')
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -415,15 +600,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authReady,
         isAuthenticated: authReady && !!user && user.activo,
         isAdmin: authReady && !!user && user.role === 'admin' && user.activo,
+        isPasswordAuthUser,
         accessDenied,
         accessDeniedReason,
         loginWithGoogle,
+        loginWithCredentials,
         logout,
         users,
         fetchUsers,
         createUser,
         updateUser,
         deleteUser,
+        changeOwnPassword,
+        sendUserPasswordReset,
       }}
     >
       {children}

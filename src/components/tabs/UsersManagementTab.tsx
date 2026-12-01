@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { Usuario, UserRole } from '../../types';
-import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../firebase';
+import { BOOTSTRAPPED_ADMIN_EMAIL, isInternalAuthEmail } from '../../firebase';
 import {
   ShieldCheck,
   UserPlus,
@@ -15,27 +15,46 @@ import {
   Shield,
   X,
   Mail,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Send,
+  Info,
 } from 'lucide-react';
 import { ConfirmModal } from '../modals/ConfirmModal';
 
 export const UsersManagementTab: React.FC = () => {
-  const { user: currentUser, users, createUser, updateUser, deleteUser, isAdmin } = useAuth();
+  const {
+    user: currentUser,
+    users,
+    createUser,
+    updateUser,
+    deleteUser,
+    sendUserPasswordReset,
+    isAdmin,
+  } = useAuth();
   const { addToast } = useApp();
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editUser, setEditUser] = useState<Usuario | null>(null);
   const [deleteTargetUser, setDeleteTargetUser] = useState<Usuario | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Create Form State
   const [createForm, setCreateForm] = useState<{
     nombre: string;
-    email: string;
+    identifier: string;
+    password: string;
+    authMode: 'password' | 'google';
     role: UserRole;
   }>({
     nombre: '',
-    email: '',
+    identifier: '',
+    password: '',
+    authMode: 'password',
     role: 'facturador',
   });
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
 
   // Edit User State
   const [editNombre, setEditNombre] = useState('');
@@ -57,29 +76,42 @@ export const UsersManagementTab: React.FC = () => {
   const handleOpenCreate = () => {
     setCreateForm({
       nombre: '',
-      email: '',
+      identifier: '',
+      password: '',
+      authMode: 'password',
       role: 'facturador',
     });
+    setShowCreatePassword(false);
     setCreateModalOpen(true);
   };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createForm.nombre.trim() || !createForm.email.trim()) {
-      addToast('Nombre y correo electrónico son obligatorios.', 'error');
+    if (!createForm.nombre.trim() || !createForm.identifier.trim()) {
+      addToast('Nombre y usuario o correo son obligatorios.', 'error');
       return;
     }
 
+    if (createForm.authMode === 'password' && createForm.password.length < 6) {
+      addToast('La contraseña inicial debe tener al menos 6 caracteres.', 'error');
+      return;
+    }
+
+    setIsSubmitting(true);
     const res = await createUser({
       nombre: createForm.nombre.trim(),
-      email: createForm.email.trim().toLowerCase(),
+      identifier: createForm.identifier.trim().toLowerCase(),
+      password: createForm.authMode === 'password' ? createForm.password : undefined,
+      authMode: createForm.authMode,
       role: createForm.role,
     });
+    setIsSubmitting(false);
+
     if (res.ok) {
-      addToast(`Acceso autorizado para "${createForm.email.trim().toLowerCase()}".`, 'success');
+      addToast(`Usuario "${createForm.identifier.trim().toLowerCase()}" creado y habilitado.`, 'success');
       setCreateModalOpen(false);
     } else {
-      addToast(res.error || 'Error al autorizar usuario', 'error');
+      addToast(res.error || 'Error al crear usuario', 'error');
     }
   };
 
@@ -105,7 +137,7 @@ export const UsersManagementTab: React.FC = () => {
     });
 
     if (res.ok) {
-      addToast(`Usuario "${editUser.email}" actualizado.`, 'success');
+      addToast(`Usuario "${editUser.username}" actualizado.`, 'success');
       setEditUser(null);
     } else {
       addToast(res.error || 'Error al actualizar usuario', 'error');
@@ -123,9 +155,18 @@ export const UsersManagementTab: React.FC = () => {
     });
 
     if (res.ok) {
-      addToast(`Acceso ${!u.activo ? 'activado' : 'desactivado'} para "${u.email}".`, 'info');
+      addToast(`Acceso ${!u.activo ? 'activado' : 'desactivado'} para "${u.username}".`, 'info');
     } else {
       addToast(res.error || 'No se pudo cambiar el estado', 'error');
+    }
+  };
+
+  const handleSendResetEmail = async (u: Usuario) => {
+    const res = await sendUserPasswordReset(u.email);
+    if (res.ok) {
+      addToast(`Enlace de restablecimiento enviado a ${u.email}.`, 'success');
+    } else {
+      addToast(res.error || 'No se pudo enviar el correo', 'error');
     }
   };
 
@@ -134,7 +175,7 @@ export const UsersManagementTab: React.FC = () => {
 
     const res = await deleteUser(deleteTargetUser.id);
     if (res.ok) {
-      addToast(`Acceso eliminado para "${deleteTargetUser.email}".`, 'success');
+      addToast(`Acceso eliminado para "${deleteTargetUser.username}".`, 'success');
       setDeleteTargetUser(null);
     } else {
       addToast(res.error || 'No se pudo eliminar el usuario', 'error');
@@ -160,7 +201,7 @@ export const UsersManagementTab: React.FC = () => {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Autorice correos de Google (Gmail o Workspace) y asigne roles para su equipo de facturación.
+            Cree usuarios con clave de acceso o autorice correos de Google para su equipo de facturación.
           </p>
         </div>
 
@@ -169,7 +210,7 @@ export const UsersManagementTab: React.FC = () => {
           className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-colors cursor-pointer"
         >
           <UserPlus className="w-4 h-4" />
-          <span>Autorizar Correo</span>
+          <span>Nuevo Usuario</span>
         </button>
       </div>
 
@@ -212,6 +253,14 @@ export const UsersManagementTab: React.FC = () => {
         </div>
       </div>
 
+      {/* Info Banner about password management */}
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-slate-600">
+        <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          Los usuarios creados con <strong className="text-slate-800">Usuario y Clave</strong> pueden cambiar su propia contraseña desde el botón <strong className="text-slate-800">Mi Clave</strong> en la barra superior. Si un usuario con correo real olvida su contraseña, puede enviarle un enlace de recuperación desde la tabla.
+        </p>
+      </div>
+
       {/* Users Table (Desktop & Tablet) */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="hidden md:block overflow-x-auto">
@@ -219,7 +268,8 @@ export const UsersManagementTab: React.FC = () => {
             <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
               <tr>
                 <th className="py-3 px-4">Usuario / Nombre</th>
-                <th className="py-3 px-4">Correo Google Autorizado</th>
+                <th className="py-3 px-4">Identificador de Acceso</th>
+                <th className="py-3 px-4">Método</th>
                 <th className="py-3 px-4">Rol del Sistema</th>
                 <th className="py-3 px-4">Estado</th>
                 <th className="py-3 px-4">Último Acceso</th>
@@ -229,6 +279,8 @@ export const UsersManagementTab: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {users.map((u) => {
                 const isPrimaryAdmin = u.email === BOOTSTRAPPED_ADMIN_EMAIL;
+                const isPasswordAccount = u.authMode === 'password';
+                const canSendReset = isPasswordAccount && !isInternalAuthEmail(u.email);
                 return (
                   <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3 px-4">
@@ -249,7 +301,29 @@ export const UsersManagementTab: React.FC = () => {
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 font-mono text-slate-700 font-semibold">{u.email}</td>
+                    <td className="py-3 px-4 font-mono text-slate-700 font-semibold">{u.username}</td>
+
+                    <td className="py-3 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                          isPasswordAccount
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-slate-100 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {isPasswordAccount ? (
+                          <>
+                            <KeyRound className="w-3 h-3" />
+                            <span>Usuario / Clave</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mail className="w-3 h-3" />
+                            <span>Google</span>
+                          </>
+                        )}
+                      </span>
+                    </td>
 
                     <td className="py-3 px-4">
                       <span
@@ -310,12 +384,22 @@ export const UsersManagementTab: React.FC = () => {
                           })}
                         </span>
                       ) : (
-                        <span className="text-slate-400">Pendiente de primer ingreso</span>
+                        <span className="text-slate-400">Pendiente de ingreso</span>
                       )}
                     </td>
 
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1">
+                        {canSendReset && (
+                          <button
+                            onClick={() => handleSendResetEmail(u)}
+                            title="Enviar correo para restablecer contraseña"
+                            className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 transition-colors cursor-pointer"
+                          >
+                            <Send className="w-4 h-4" />
+                          </button>
+                        )}
+
                         <button
                           onClick={() => handleOpenEdit(u)}
                           title="Editar nombre o rol"
@@ -346,6 +430,8 @@ export const UsersManagementTab: React.FC = () => {
         <div className="md:hidden divide-y divide-slate-100">
           {users.map((u) => {
             const isPrimaryAdmin = u.email === BOOTSTRAPPED_ADMIN_EMAIL;
+            const isPasswordAccount = u.authMode === 'password';
+            const canSendReset = isPasswordAccount && !isInternalAuthEmail(u.email);
             return (
               <div key={u.id} className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -359,7 +445,7 @@ export const UsersManagementTab: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <div className="font-bold text-slate-900 text-sm truncate">{u.nombre}</div>
-                      <div className="font-mono text-xs text-slate-500 font-semibold truncate">{u.email}</div>
+                      <div className="font-mono text-xs text-slate-500 font-semibold truncate">{u.username}</div>
                     </div>
                   </div>
 
@@ -390,10 +476,20 @@ export const UsersManagementTab: React.FC = () => {
                     ) : (
                       <XCircle className="w-3.5 h-3.5 text-rose-600" />
                     )}
-                    <span>{u.activo ? 'Acceso Activo' : 'Acceso Bloqueado'}</span>
+                    <span>{u.activo ? 'Activo' : 'Bloqueado'}</span>
                   </button>
 
                   <div className="flex items-center gap-1">
+                    {canSendReset && (
+                      <button
+                        onClick={() => handleSendResetEmail(u)}
+                        className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-600 bg-slate-100 border border-slate-200"
+                        title="Enviar enlace de recuperación"
+                      >
+                        <Send className="w-4 h-4" />
+                      </button>
+                    )}
+
                     <button
                       onClick={() => handleOpenEdit(u)}
                       className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 bg-slate-100 border border-slate-200"
@@ -419,7 +515,7 @@ export const UsersManagementTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal: Autorizar Nuevo Usuario */}
+      {/* Modal: Crear Nuevo Usuario */}
       {createModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
@@ -429,8 +525,8 @@ export const UsersManagementTab: React.FC = () => {
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Autorizar Nuevo Usuario</h3>
-                  <p className="text-xs text-slate-500">Agregue el correo de Google del colaborador</p>
+                  <h3 className="text-base font-bold text-slate-900">Crear Nuevo Usuario</h3>
+                  <p className="text-xs text-slate-500">Asigne acceso por clave o por correo de Google</p>
                 </div>
               </div>
               <button
@@ -442,6 +538,37 @@ export const UsersManagementTab: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-3.5 text-xs">
+              {/* Auth Mode Toggle */}
+              <div>
+                <label className="font-bold text-slate-700 block mb-1.5">Método de Acceso:</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCreateForm({ ...createForm, authMode: 'password' })}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border font-semibold transition-colors cursor-pointer ${
+                      createForm.authMode === 'password'
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Usuario y Clave</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateForm({ ...createForm, authMode: 'google' })}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border font-semibold transition-colors cursor-pointer ${
+                      createForm.authMode === 'google'
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Correo Google</span>
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Nombre Completo:</label>
                 <input
@@ -457,24 +584,53 @@ export const UsersManagementTab: React.FC = () => {
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">
-                  Correo de Google (Gmail o Workspace):
+                  {createForm.authMode === 'password'
+                    ? 'Usuario o Correo para Iniciar Sesión:'
+                    : 'Correo de Google (Gmail o Workspace):'}
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  {createForm.authMode === 'password' ? (
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  ) : (
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  )}
                   <input
-                    type="email"
+                    type={createForm.authMode === 'google' ? 'email' : 'text'}
                     required
                     maxLength={160}
-                    value={createForm.email}
-                    onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                    placeholder="usuario@gmail.com"
+                    value={createForm.identifier}
+                    onChange={(e) => setCreateForm({ ...createForm, identifier: e.target.value })}
+                    placeholder={
+                      createForm.authMode === 'password' ? 'Ej. maria o maria@delilisa.com' : 'usuario@gmail.com'
+                    }
                     className="w-full border border-slate-300 rounded-lg pl-9 pr-3 py-2 text-xs bg-white text-slate-800 font-mono focus:outline-indigo-500"
                   />
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  La persona iniciará sesión de forma segura usando su botón de Google.
-                </p>
               </div>
+
+              {createForm.authMode === 'password' && (
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Contraseña Inicial:</label>
+                  <div className="relative">
+                    <input
+                      type={showCreatePassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={createForm.password}
+                      onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                      placeholder="Mínimo 6 caracteres"
+                      className="w-full border border-slate-300 rounded-lg pl-3 pr-9 py-2 text-xs bg-white text-slate-800 focus:outline-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCreatePassword(!showCreatePassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showCreatePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Rol / Permisos:</label>
@@ -498,9 +654,10 @@ export const UsersManagementTab: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-white shadow-xs cursor-pointer"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-bold text-white shadow-xs cursor-pointer"
                 >
-                  Autorizar Acceso
+                  {isSubmitting ? 'Guardando...' : 'Guardar Usuario'}
                 </button>
               </div>
             </form>
@@ -519,7 +676,7 @@ export const UsersManagementTab: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">Editar Usuario</h3>
-                  <p className="text-xs text-slate-500 font-mono">{editUser.email}</p>
+                  <p className="text-xs text-slate-500 font-mono">{editUser.username}</p>
                 </div>
               </div>
               <button
@@ -597,7 +754,7 @@ export const UsersManagementTab: React.FC = () => {
       <ConfirmModal
         isOpen={deleteTargetUser !== null}
         title="¿Revocar este usuario?"
-        message={`¿Está seguro de que desea revocar y eliminar el acceso de "${deleteTargetUser?.nombre}" (${deleteTargetUser?.email})? Esta persona no podrá volver a iniciar sesión.`}
+        message={`¿Está seguro de que desea revocar y eliminar el acceso de "${deleteTargetUser?.nombre}" (${deleteTargetUser?.username})? Esta persona no podrá volver a iniciar sesión.`}
         confirmText="Sí, Eliminar Acceso"
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTargetUser(null)}

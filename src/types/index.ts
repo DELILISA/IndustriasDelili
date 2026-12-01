@@ -68,6 +68,7 @@ export interface Usuario {
   email: string;
   role: UserRole;
   activo: boolean;
+  authMode?: 'google' | 'password';
   uid?: string;
   ultimoAcceso?: string;
   creadoEn: string;

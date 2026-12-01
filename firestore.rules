@@ -32,13 +32,24 @@ service cloud.firestore {
       return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
     }
 
+    function isTrustedAuth() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (
+          request.auth.token.firebase.sign_in_provider == 'password' &&
+          exists(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())) &&
+          get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.uid == request.auth.uid
+        )
+      );
+    }
+
     function isBootstrappedAdmin() {
       return isVerified() && request.auth.token.email.lower() == 'eabrego88@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isVerified() &&
+        isTrustedAuth() &&
         exists(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())) &&
         get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.activo == true &&
         get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.role == 'admin'
@@ -47,7 +58,7 @@ service cloud.firestore {
 
     function isAuthorizedStaff() {
       return isBootstrappedAdmin() || (
-        isVerified() &&
+        isTrustedAuth() &&
         exists(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())) &&
         get(/databases/$(database)/documents/authorizedUsers/$(userEmailKey())).data.activo == true
       );
@@ -56,12 +67,14 @@ service cloud.firestore {
     // 3. Entity Validation Blueprints (No existing() or diff() inside helpers)
     function isValidAuthorizedUser(data) {
       return data.keys().hasAll(['id', 'nombre', 'email', 'role', 'activo', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'nombre', 'email', 'role', 'activo', 'uid', 'ultimoAcceso', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nombre', 'username', 'email', 'role', 'activo', 'authMode', 'uid', 'ultimoAcceso', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120
+        && (!('username' in data) || (data.username is string && data.username.size() >= 1 && data.username.size() <= 160))
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160 && data.email == data.email.lower()
         && data.role in ['admin', 'facturador']
         && data.activo is bool
+        && (!('authMode' in data) || data.authMode in ['google', 'password'])
         && (!('uid' in data) || (data.uid is string && data.uid.size() <= 128))
         && (!('ultimoAcceso' in data) || (data.ultimoAcceso is string && data.ultimoAcceso.size() <= 64))
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
@@ -173,7 +186,15 @@ service cloud.firestore {
     match /authorizedUsers/{userId} {
       allow get: if isValidId(userId) && (
         isAdmin() ||
-        (isVerified() && userId == userEmailKey() && (resource == null || existing().email == request.auth.token.email.lower()))
+        (
+          isSignedIn() &&
+          userId == userEmailKey() &&
+          (
+            request.auth.token.email_verified == true ||
+            (request.auth.token.firebase.sign_in_provider == 'password' && resource != null && existing().uid == request.auth.uid)
+          ) &&
+          (resource == null || existing().email == request.auth.token.email.lower())
+        )
       );
       allow list: if isAdmin() && resource.data.email is string;
 
@@ -201,7 +222,7 @@ service cloud.firestore {
           ) ||
           // Action 2: Authorized staff updates own last-login metadata
           (
-            isVerified()
+            isTrustedAuth()
             && userId == userEmailKey()
             && existing().email == request.auth.token.email.lower()
             && existing().activo == true

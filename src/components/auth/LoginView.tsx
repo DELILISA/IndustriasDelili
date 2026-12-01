@@ -1,32 +1,71 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Lock, ShieldCheck, Factory, AlertCircle, LogOut, RefreshCw, Loader2 } from 'lucide-react';
+import {
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  Factory,
+  AlertCircle,
+  ArrowRight,
+  LogOut,
+  RefreshCw,
+  Loader2,
+} from 'lucide-react';
 
 export const LoginView: React.FC = () => {
-  const { authReady, firebaseUser, accessDenied, accessDeniedReason, loginWithGoogle, logout } = useAuth();
-  const [isLoading, setIsLoading] = useState(false);
+  const {
+    authReady,
+    firebaseUser,
+    accessDenied,
+    accessDeniedReason,
+    loginWithGoogle,
+    loginWithCredentials,
+    logout,
+  } = useAuth();
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoadingCredentials, setIsLoadingCredentials] = useState(false);
+  const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  const handleCredentialsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identifier.trim() || !password) {
+      setErrorMessage('Por favor ingrese su usuario o correo y su contraseña.');
+      return;
+    }
+
+    setIsLoadingCredentials(true);
+    setErrorMessage('');
+    const res = await loginWithCredentials(identifier.trim(), password);
+    setIsLoadingCredentials(false);
+    if (!res.ok && res.error) {
+      setErrorMessage(res.error);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
-    setIsLoading(true);
+    setIsLoadingGoogle(true);
     setErrorMessage('');
     const res = await loginWithGoogle();
-    setIsLoading(false);
+    setIsLoadingGoogle(false);
     if (!res.ok && res.error) {
       setErrorMessage(res.error);
     }
   };
 
   const handleSwitchAccount = async () => {
-    setIsLoading(true);
+    setIsLoadingGoogle(true);
     setErrorMessage('');
     await logout();
-    const res = await loginWithGoogle();
-    setIsLoading(false);
-    if (!res.ok && res.error) {
-      setErrorMessage(res.error);
-    }
+    setIsLoadingGoogle(false);
   };
+
+  const busy = isLoadingCredentials || isLoadingGoogle;
 
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center p-4 relative overflow-hidden select-none">
@@ -56,7 +95,7 @@ export const LoginView: React.FC = () => {
               <span>Iniciar Sesión</span>
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              Acceda con su cuenta de Google autorizada para consultar y emitir facturas.
+              Ingrese con su usuario y clave asignada, o con su cuenta de Google autorizada.
             </p>
           </div>
 
@@ -84,11 +123,11 @@ export const LoginView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSwitchAccount}
-                  disabled={isLoading}
+                  disabled={busy}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold py-2.5 px-4 rounded-xl shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
                 >
-                  <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-                  <span>Usar otra cuenta de Google</span>
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Intentar con otro usuario</span>
                 </button>
                 <button
                   type="button"
@@ -109,16 +148,80 @@ export const LoginView: React.FC = () => {
                 </div>
               )}
 
+              <form onSubmit={handleCredentialsSubmit} className="space-y-3.5">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+                    Usuario o Correo:
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="Ej. maria o correo@empresa.com"
+                      className="w-full bg-slate-900/80 border border-slate-700 text-white rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+                    Contraseña:
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full bg-slate-900/80 border border-slate-700 text-white rounded-xl pl-9 pr-10 py-2.5 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:opacity-50 text-white font-bold py-2.5 px-4 rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm"
+                >
+                  {isLoadingCredentials ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowRight className="w-4 h-4" />
+                  )}
+                  <span>{isLoadingCredentials ? 'Verificando acceso...' : 'Ingresar al Sistema'}</span>
+                </button>
+              </form>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-700" />
+                <span className="shrink mx-3 text-[11px] text-slate-400 font-medium">
+                  o con cuenta Google
+                </span>
+                <div className="flex-grow border-t border-slate-700" />
+              </div>
+
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
-                disabled={isLoading}
-                className="w-full bg-white hover:bg-slate-100 active:bg-slate-200 disabled:opacity-60 text-slate-900 font-bold py-3 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-3 cursor-pointer text-xs sm:text-sm"
+                disabled={busy}
+                className="w-full bg-white hover:bg-slate-100 active:bg-slate-200 disabled:opacity-60 text-slate-900 font-bold py-2.5 px-4 rounded-xl shadow-md transition-all flex items-center justify-center gap-3 cursor-pointer text-xs sm:text-sm"
               >
-                {isLoading ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
+                {isLoadingGoogle ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
                 ) : (
-                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                     <path
                       fill="#4285F4"
                       d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -137,12 +240,8 @@ export const LoginView: React.FC = () => {
                     />
                   </svg>
                 )}
-                <span>{isLoading ? 'Verificando acceso...' : 'Iniciar Sesión con Google'}</span>
+                <span>{isLoadingGoogle ? 'Conectando...' : 'Iniciar Sesión con Google'}</span>
               </button>
-
-              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
-                Solo el personal autorizado por el Administrador puede ingresar al portal.
-              </p>
             </div>
           )}
         </div>
