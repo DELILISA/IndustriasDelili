@@ -8,6 +8,7 @@ import { MobileQuickNav } from './components/MobileQuickNav';
 import { ToastContainer } from './components/Toast';
 import { BackupModal } from './components/modals/BackupModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 
 // Tab Components
 import { DashboardTab } from './components/tabs/DashboardTab';
@@ -87,6 +88,7 @@ export default function App() {
       <AuthProvider>
         <AppProvider>
           <AppContent />
+          <OfflineIndicator />
         </AppProvider>
       </AuthProvider>
     </ErrorBoundary>

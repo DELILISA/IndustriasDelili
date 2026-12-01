@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { Factory, Plus, Database, Menu, X, ShieldCheck, Cloud, CloudOff, RefreshCw, LogOut, User, Shield, KeyRound } from 'lucide-react';
+import { PWAInstallButton } from './pwa/PWAInstallButton';
 
 interface NavbarProps {
   onOpenBackupModal: () => void;
@@ -130,6 +131,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="hidden xl:flex items-center gap-1.5 text-xs text-slate-400 border-r border-slate-800 pr-3">
               <span>{currentDateStr}</span>
             </div>
+
+            {/* Install App PWA button */}
+            <PWAInstallButton variant="navbar" />
 
             {/* Backup data button */}
             <button

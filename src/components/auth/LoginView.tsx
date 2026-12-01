@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Loader2,
 } from 'lucide-react';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
 export const LoginView: React.FC = () => {
   const {
@@ -245,6 +246,9 @@ export const LoginView: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Install App button on Login screen */}
+        <PWAInstallButton variant="login" />
 
         {/* Security watermark footer */}
         <div className="text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
