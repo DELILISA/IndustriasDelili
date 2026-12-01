@@ -65,6 +65,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          ok: false,
+          error:
+            'El servidor backend (Node.js) no está activo en este hosting. GitHub Pages solo aloja páginas estáticas y no ejecuta server.ts.',
+        };
+      }
+
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
